@@ -38,7 +38,12 @@ public class ServerUtil {
     /**
      * scheduler to send delayed messages
      */
-    public static final ScheduledExecutorService SCHEDULER = Executors.newSingleThreadScheduledExecutor();
+    public static final ScheduledExecutorService SCHEDULER = Executors.newSingleThreadScheduledExecutor(task -> {
+        // the game only ends when no other threads are left
+        Thread thread = new Thread(task, "Vivecraft Scheduler");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     static {
         // shut down the scheduler when the jvm terminates

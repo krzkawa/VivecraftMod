@@ -1,11 +1,16 @@
 package org.vivecraft.mixin.client_vr.renderer;
 
+import org.objectweb.asm.Opcodes;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
 import com.mojang.blaze3d.framegraph.FramePass;
 import com.mojang.blaze3d.pipeline.TextureTarget;
+import org.vivecraft.client_vr.render.multiview.MVGlTexture;
+import org.vivecraft.client_vr.MVTextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.GpuFormat;
@@ -21,11 +26,14 @@ import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.util.profiling.Profiler;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Final;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.vivecraft.client.extensions.LevelRenderStateExtension;
 import org.vivecraft.client_vr.ClientDataHolderVR;
@@ -33,6 +41,8 @@ import org.vivecraft.client_vr.MultiPassTextureTarget;
 import org.vivecraft.client_vr.VRState;
 import org.vivecraft.client_vr.extensions.LevelRendererExtension;
 import org.vivecraft.client_vr.render.helpers.RenderHelper;
+import org.vivecraft.client_vr.render.helpers.MultiviewHelper;
+import org.vivecraft.client_vr.render.helpers.VRPassHelper;
 import org.vivecraft.client_vr.render.helpers.VREffectsHelper;
 import org.vivecraft.client_vr.render.renderstates.VRRenderState;
 import org.vivecraft.client_xr.render_pass.RenderPassType;
@@ -72,6 +82,9 @@ public abstract class LevelRendererVRMixin implements ResourceManagerReloadListe
     private LevelRenderState levelRenderState;
 
     @Shadow
+    private boolean currentFrameRendersEntityOutline;
+
+    @Shadow
     @Final
     private GameRenderer gameRenderer;
 
@@ -79,6 +92,30 @@ public abstract class LevelRendererVRMixin implements ResourceManagerReloadListe
     private void vivecraft$reinitVR(CallbackInfo ci) {
         if (VRState.VR_INITIALIZED) {
             ClientDataHolderVR.getInstance().vrRenderer.reinitFrameBuffersMaybe("Resource Reload");
+        }
+    }
+
+    /**
+     * all eyes are drawn at once, so the outlines also need a target with a layer for each eye
+     */
+    @ModifyExpressionValue(method = {"render", "executeOutline"}, at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/LevelRenderer;entityOutlineTarget:Lcom/mojang/blaze3d/pipeline/RenderTarget;", opcode = Opcodes.GETFIELD), require = 2)
+    private RenderTarget vivecraft$multiviewOutlineTarget(RenderTarget original) {
+        return MultiviewHelper.isLayeredPostActive() ? MultiviewHelper.getExtraTarget("entity_outline") : original;
+    }
+
+    @Inject(method = "blitEntityOutline", at = @At("HEAD"), cancellable = true)
+    private void vivecraft$multiviewOutlineComposite(CallbackInfo ci) {
+        if (MultiviewHelper.isLayeredPostActive()) {
+            ci.cancel();
+            if (this.currentFrameRendersEntityOutline) {
+                MVTextureTarget outline = MultiviewHelper.getExtraTarget("entity_outline");
+                MVTextureTarget main = MultiviewHelper.getTarget();
+                for (int layer = 0; layer < MVGlTexture.VIEWS; layer++) {
+                    RenderTarget mainLayer = main.getLayerTarget(layer);
+                    outline.getLayerTarget(layer).blitAndBlendToTexture(mainLayer.getColorTextureView(),
+                        mainLayer.getDepthTextureView());
+                }
+            }
         }
     }
 
@@ -212,5 +249,10 @@ public abstract class LevelRendererVRMixin implements ResourceManagerReloadListe
                 }
             }
         }
+    }
+
+    @WrapWithCondition(method = "submitFeatures", at = @At(value = "INVOKE", target = "Ljava/util/List;clear()V"), require = 3)
+    private boolean vivecraft$keepStatesForNextEye(java.util.List<?> instance) {
+        return !VRPassHelper.EXTRACT_FOR_BOTH_EYES;
     }
 }

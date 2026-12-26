@@ -1,10 +1,11 @@
 package org.vivecraft.mixin.client_vr.renderer;
 
-
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Camera;
@@ -47,6 +48,7 @@ import org.vivecraft.client_vr.render.helpers.VREffectsHelper;
 import org.vivecraft.client_vr.render.helpers.graphics.GraphicsHelper;
 import org.vivecraft.client_vr.render.renderstates.VRRenderState;
 import org.vivecraft.client_xr.render_pass.RenderPassManager;
+import org.vivecraft.client_vr.render.helpers.VRPassHelper;
 import org.vivecraft.client_xr.render_pass.RenderPassType;
 import org.vivecraft.mod_compat_vr.optifine.OptifineHelper;
 
@@ -192,6 +194,14 @@ public abstract class GameRendererVRMixin
         this.vivecraft$shouldDrawGui = shouldDrawGui;
     }
 
+    @WrapWithCondition(method = "render", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/commands/CommandEncoder;clearColorAndDepthTextures(Lcom/mojang/renderpearl/api/textures/GpuTexture;Lorg/joml/Vector4fc;Lcom/mojang/renderpearl/api/textures/GpuTexture;D)V"), require = 1)
+    private boolean vivecraft$skipDoubleClear(
+        CommandEncoder instance, GpuTexture colorTexture, org.joml.Vector4fc clearColor, GpuTexture depthTexture,
+        double clearDepth)
+    {
+        return !RenderPassType.isWorldOnly();
+    }
+
     @Inject(method = "render", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/commands/CommandEncoder;clearDepthTexture(Lcom/mojang/renderpearl/api/textures/GpuTexture;D)V"), cancellable = true)
     private void vivecraft$mainMenu(CallbackInfo ci) {
         if (RenderPassType.isVanilla()) {
@@ -234,6 +244,14 @@ public abstract class GameRendererVRMixin
         Gui instance, DeltaTracker deltaTracker, boolean shouldRenderLevel, boolean resourcesLoaded)
     {
         return RenderPassType.isVanilla() || (!vivecraft$DATA_HOLDER.viewOnly && this.vivecraft$shouldDrawScreen);
+    }
+
+    @WrapWithCondition(method = "extract", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/extract/LevelExtractor;extract(Lnet/minecraft/client/DeltaTracker;Lnet/minecraft/client/Camera;F)V"), require = 1)
+    private boolean vivecraft$reuseEyeExtraction(
+        net.minecraft.client.renderer.extract.LevelExtractor instance, DeltaTracker deltaTracker,
+        net.minecraft.client.Camera camera, float partialTick)
+    {
+        return !VRPassHelper.REUSE_EYE_EXTRACTION;
     }
 
     @Inject(method = "extract", at = @At("TAIL"))

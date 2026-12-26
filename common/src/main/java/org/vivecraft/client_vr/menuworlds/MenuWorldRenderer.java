@@ -330,32 +330,34 @@ public class MenuWorldRenderer {
                     .writeChunkSections(new DynamicGpuData.ChunkSectionInfo(0, 0, 0, 1.0F))[0];
             }
 
+            int maxIndexCount = 0;
             for (Pair<Integer, GpuBuffer> buffer : buffers) {
-                RenderSystem.AutoStorageIndexBuffer autoStorageIndexBuffer = RenderSystem.getSequentialBuffer(
-                    PrimitiveTopology.QUADS);
-                GpuBuffer indexBuffer = autoStorageIndexBuffer.getBuffer(buffer.getLeft());
+                maxIndexCount = Math.max(maxIndexCount, buffer.getLeft());
+            }
+            RenderSystem.AutoStorageIndexBuffer autoStorageIndexBuffer = RenderSystem.getSequentialBuffer(
+                PrimitiveTopology.QUADS);
+            GpuBuffer indexBuffer = autoStorageIndexBuffer.getBuffer(maxIndexCount);
 
-                try (RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                    () -> "Menuworld: " + layer.label(),
-                    this.mc.gameRenderer.mainRenderTarget.getColorTextureView(), Optional.empty(),
-                    this.mc.gameRenderer.mainRenderTarget.getDepthTextureView(), OptionalDouble.empty()))
-                {
-                    renderPass.setUniform("TerrainUniform", terrainTransformUbo);
-                    if (multiDraw) {
-                        renderPass.setVertexBuffer(1, chunkSection);
-                    } else {
-                        renderPass.setUniform("ChunkSection", chunkSection);
-                    }
-                    RenderSystem.bindDefaultUniforms(renderPass);
-                    renderPass.setPipeline(RenderSystem.getCompiledPipeline(layer.pipeline(multiDraw)));
-                    renderPass.setUniform("Sampler2", this.lightMapView,
-                        RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
-                    renderPass.setUniform("Sampler0",
-                        this.mc.getTextureManager().getTexture(TextureAtlas.LOCATION_BLOCKS).getTextureView(),
-                        this.chunkLayerSampler);
-                    // TODO 1.21.6 maybe use drawMultipleIndexed
+            try (RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                () -> "Menuworld: " + layer.label(),
+                this.mc.gameRenderer.mainRenderTarget.getColorTextureView(), Optional.empty(),
+                this.mc.gameRenderer.mainRenderTarget.getDepthTextureView(), OptionalDouble.empty()))
+            {
+                renderPass.setUniform("TerrainUniform", terrainTransformUbo);
+                if (multiDraw) {
+                    renderPass.setVertexBuffer(1, chunkSection);
+                } else {
+                    renderPass.setUniform("ChunkSection", chunkSection);
+                }
+                RenderSystem.bindDefaultUniforms(renderPass);
+                renderPass.setPipeline(RenderSystem.getCompiledPipeline(layer.pipeline(multiDraw)));
+                renderPass.setUniform("Sampler2", this.lightMapView,
+                    RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
+                renderPass.setUniform("Sampler0", blockAtlas, this.chunkLayerSampler);
+                renderPass.setIndexBuffer(indexBuffer, autoStorageIndexBuffer.type());
+
+                for (Pair<Integer, GpuBuffer> buffer : buffers) {
                     renderPass.setVertexBuffer(0, buffer.getRight().slice());
-                    renderPass.setIndexBuffer(indexBuffer, autoStorageIndexBuffer.type());
                     renderPass.drawIndexed(buffer.getLeft(), 1, 0, 0, 0);
                 }
             }

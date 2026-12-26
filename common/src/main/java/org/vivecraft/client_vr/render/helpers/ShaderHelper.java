@@ -18,6 +18,8 @@ import net.minecraft.client.resources.language.I18n;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
 import org.vivecraft.api.client.data.RenderPass;
 import org.vivecraft.client_vr.ClientDataHolderVR;
 import org.vivecraft.client_vr.gameplay.screenhandlers.GuiHandler;
@@ -27,6 +29,8 @@ import org.vivecraft.client_vr.render.helpers.graphics.GraphicsHelper;
 import org.vivecraft.client_vr.render.renderstates.PostProcessRenderState;
 import org.vivecraft.client_vr.render.ubos.LanczosUBO;
 import org.vivecraft.client_vr.render.ubos.MixedRealityUBO;
+import org.vivecraft.client_vr.render.helpers.graphics.opengl.ExternalGlRenderTarget;
+import org.vivecraft.client_vr.render.helpers.graphics.vulkan.ExternalVulkanRenderTarget;
 import org.vivecraft.client_vr.render.ubos.PostProcessUBO;
 import org.vivecraft.client_vr.settings.VRSettings;
 import org.vivecraft.common.utils.MathUtils;
@@ -209,11 +213,24 @@ public class ShaderHelper {
             eye == RenderPass.LEFT ? 1 : -1
         );
 
-        renderFullscreenQuad(() -> "Vive postprocessing", VRShaders.POST_PROCESSING_PIPELINE, renderPass -> {
-            renderPass.setUniform(PostProcessUBO.UBO_NAME, VRShaders.POST_PROCESS_UBO.getBuffer());
-            renderPass.setUniform(VRShaders.POST_PROCESSING_COLOR_SAMPLER, source.getColorTextureView(),
-                RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-        }, target.getColorTextureView(), GraphicsHelper.INSTANCE.flipEyeVertically());
+        boolean vulkanSrgb = target instanceof ExternalVulkanRenderTarget external && external.srgb;
+        boolean glSrgb = target instanceof ExternalGlRenderTarget external && external.srgb;
+        if (glSrgb) {
+            GL11.glEnable(GL30.GL_FRAMEBUFFER_SRGB);
+        }
+        try {
+            renderFullscreenQuad(() -> "Vive postprocessing",
+                vulkanSrgb || glSrgb ? VRShaders.POST_PROCESSING_SRGB_PIPELINE : VRShaders.POST_PROCESSING_PIPELINE,
+                renderPass -> {
+                    renderPass.setUniform(PostProcessUBO.UBO_NAME, VRShaders.POST_PROCESS_UBO.getBuffer());
+                    renderPass.setUniform(VRShaders.POST_PROCESSING_COLOR_SAMPLER, source.getColorTextureView(),
+                        RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
+                }, target.getColorTextureView(), GraphicsHelper.INSTANCE.flipEyeVertically());
+        } finally {
+            if (glSrgb) {
+                GL11.glDisable(GL30.GL_FRAMEBUFFER_SRGB);
+            }
+        }
         VRShaders.POST_PROCESS_UBO.endFrame();
     }
 
@@ -467,23 +484,23 @@ public class ShaderHelper {
             (float) MC.gameRenderer.mainRenderTarget.width / (float) MC.gameRenderer.mainRenderTarget.height;
         float guiAspect = (float) GuiHandler.GUI_FRAMEBUFFER.width / (float) GuiHandler.GUI_FRAMEBUFFER.height;
 
-        float xMin = 0;
-        float yMin = 0;
+        float xMin = -1.0F;
+        float yMin = -1.0F;
         float xMax = 1.0F;
         float yMax = 1.0F;
 
         if (mirrorAspect > guiAspect) {
             // mirror is wider than the gui
             // limit the width, so the complete height is filled
-            float aspect = (guiAspect / mirrorAspect) * 0.5F;
+            float aspect = guiAspect / mirrorAspect;
 
-            xMin = 0.5F - aspect;
-            xMax = 0.5F + aspect;
+            xMin = -aspect;
+            xMax = aspect;
         } else {
             // mirror is taller than the gui
             // limit the height, so the complete width is filled
             // and shift the gui to the bottom
-            yMax = (mirrorAspect / guiAspect);
+            yMax = (mirrorAspect / guiAspect) * 2F - 1F;
         }
 
         int x = (int) (xMin * MC.gameRenderer.mainRenderTarget.width);

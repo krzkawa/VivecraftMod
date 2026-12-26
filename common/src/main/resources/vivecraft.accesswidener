@@ -41,9 +41,12 @@ accessible method net/minecraft/client/KeyMapping release ()V
 accessible method net/minecraft/client/ToggleKeyMapping release ()V
 accessible field net/minecraft/client/KeyMapping key Lcom/mojang/blaze3d/platform/InputConstants$Key;
 
-# to create custom GL textures
+# to identify graphics api
 accessible class com/mojang/renderpearl/backend/opengl/GlDevice
 accessible field com/mojang/renderpearl/frontend/FrontendGpuDevice backend Lcom/mojang/renderpearl/backend/api/GpuDeviceBackend;
+
+# to create vulkan images
+accessible method com/mojang/renderpearl/backend/vulkan/VulkanCommandEncoder objectInitCommandBuffer ()Lorg/lwjgl/vulkan/VkCommandBuffer;
 
 # to render vr hands
 accessible method net/minecraft/client/renderer/FirstPersonHandsAndItemsRenderer submitArmWithItem (Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/level/FirstPersonHandsAndItemsRenderState;FFLnet/minecraft/world/InteractionHand;FLnet/minecraft/world/item/ItemStack;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;I)V
@@ -110,3 +113,9 @@ accessible field net/minecraft/client/renderer/RenderPipelines WORLD_TEXT_SNIPPE
 accessible class com/mojang/renderpearl/backend/opengl/GlRenderPass
 accessible field com/mojang/renderpearl/backend/opengl/GlRenderPass dirtyUniforms Lit/unimi/dsi/fastutil/booleans/BooleanList;
 accessible field com/mojang/renderpearl/backend/opengl/GlRenderPass pipeline Lcom/mojang/renderpearl/backend/opengl/GlRenderPipeline;
+
+# multiview
+accessible class com/mojang/renderpearl/backend/opengl/GlDevice$ShaderCompilationKey
+accessible method com/mojang/renderpearl/backend/opengl/GlDevice$ShaderCompilationKey <init> (Lnet/minecraft/resources/Identifier;Lcom/mojang/renderpearl/api/pipeline/ShaderType;Lnet/minecraft/client/renderer/ShaderDefines;)V
+accessible class com/mojang/renderpearl/backend/opengl/GlCommandEncoder
+accessible class com/mojang/renderpearl/backend/opengl/GlTexture
