@@ -40,14 +40,14 @@ public class MVTextureTarget extends RenderTarget {
 
         GpuDevice device = RenderSystem.getDevice();
 
-        if(GraphicsHelper.backend() instanceof GlDevice) {
+        if (GraphicsHelper.backend() instanceof GlDevice glDevice) {
             MVGlTexture depth = MVGlTexture.create(this.label + " / Depth", GpuFormat.D32_FLOAT, width, height);
             this.depthTexture = depth;
-            this.depthTextureView = new MVGlTextureView(depth, ((GlDevice) GraphicsHelper.backend()).frameBufferCache());
+            this.depthTextureView = new MVGlTextureView(depth, glDevice);
 
             MVGlTexture color = MVGlTexture.create(this.label + " / Color", GpuFormat.RGBA8_UNORM, width, height);
             this.colorTexture = color;
-            this.colorTextureView = new MVGlTextureView(color, ((GlDevice) GraphicsHelper.backend()).frameBufferCache());
+            this.colorTextureView = new MVGlTextureView(color, glDevice);
         } else if (GraphicsHelper.backend() instanceof VulkanDevice vulkanDevice) {
             int usage = GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_COPY_SRC |
                 GpuTexture.USAGE_TEXTURE_BINDING;

@@ -1,7 +1,8 @@
 package org.vivecraft.mixin.client_vr.blaze3d.frontend;
 
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.renderpearl.frontend.FrontendRenderPipeline;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,6 +20,9 @@ public class FrontendRenderPipelineVRMixin implements MultiviewPipelineExtension
     private @Nullable RenderPipeline vivecraft$source;
 
     @Unique
+    private RenderPassLayout.@Nullable Subpass vivecraft$subpass;
+
+    @Unique
     private @Nullable ShaderSource vivecraft$shaderSource;
 
     @Unique
@@ -29,8 +33,11 @@ public class FrontendRenderPipelineVRMixin implements MultiviewPipelineExtension
 
     @Override
     @Unique
-    public void vivecraft$setSource(RenderPipeline pipeline, ShaderSource shaderSource) {
+    public void vivecraft$setSource(
+        RenderPipeline pipeline, RenderPassLayout.Subpass subpass, ShaderSource shaderSource)
+    {
         this.vivecraft$source = pipeline;
+        this.vivecraft$subpass = subpass;
         this.vivecraft$shaderSource = shaderSource;
     }
 
@@ -40,7 +47,7 @@ public class FrontendRenderPipelineVRMixin implements MultiviewPipelineExtension
         if (this.vivecraft$multiview == null && !this.vivecraft$multiviewFailed) {
             if (this.vivecraft$source != null && this.vivecraft$shaderSource != null) {
                 this.vivecraft$multiview = MultiviewHelper.compilePipeline(this.vivecraft$source,
-                    this.vivecraft$shaderSource);
+                    this.vivecraft$subpass, this.vivecraft$shaderSource);
             }
             if (this.vivecraft$multiview == null) {
                 this.vivecraft$multiviewFailed = true;

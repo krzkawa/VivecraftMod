@@ -41,6 +41,13 @@ public class OpenGLHelper implements GraphicsHelper {
         }
     }
 
+    /**
+     * @return the game's cache of the OpenGL state, changes have to go through it
+     */
+    public static GlStateManager state() {
+        return getGlDevice().stateManager();
+    }
+
     @Override
     public Type getType() {
         return Type.OPENGL;
@@ -56,8 +63,8 @@ public class OpenGLHelper implements GraphicsHelper {
 
     public static void bindTexture(int slot, GpuTextureView texture) {
         if (texture instanceof GlTextureView glTextureView) {
-            GlStateManager._activeTexture(GL30C.GL_TEXTURE0 + slot);
-            GlStateManager._bindTexture(glTextureView.texture().glId());
+            state()._activeTexture(GL30C.GL_TEXTURE0 + slot);
+            state()._bindTexture(glTextureView.texture().glId());
         } else {
             throw new IllegalStateException("Vivecraft: only opengl textures are supported");
         }
@@ -66,16 +73,16 @@ public class OpenGLHelper implements GraphicsHelper {
     @Override
     public void genMipmaps(GpuTexture texture) {
         if (texture instanceof GlTexture glTexture) {
-            int textureUnit = GlStateManager._getInteger(GL30C.GL_ACTIVE_TEXTURE);
-            int boundTexture = GlStateManager._getInteger(GL30C.GL_TEXTURE_BINDING_2D);
+            int textureUnit = GL30C.glGetInteger(GL30C.GL_ACTIVE_TEXTURE);
+            int boundTexture = GL30C.glGetInteger(GL30C.GL_TEXTURE_BINDING_2D);
 
-            GlStateManager._activeTexture(GL30C.GL_TEXTURE0);
-            GlStateManager._bindTexture(glTexture.glId());
+            state()._activeTexture(GL30C.GL_TEXTURE0);
+            state()._bindTexture(glTexture.glId());
 
             GL30C.glGenerateMipmap(GL30C.GL_TEXTURE_2D);
 
-            GlStateManager._activeTexture(textureUnit);
-            GlStateManager._bindTexture(boundTexture);
+            state()._activeTexture(textureUnit);
+            state()._bindTexture(boundTexture);
         } else {
             throw new IllegalStateException("Vivecraft: only opengl textures are supported");
         }
@@ -91,7 +98,7 @@ public class OpenGLHelper implements GraphicsHelper {
      */
     @Override
     public String checkError(String errorSection) {
-        int error = GlStateManager._getError();
+        int error = GL30C.glGetError();
         int count = 0;
         Pair<Integer, Integer> oldError = this.glErrors.get(errorSection);
         if (error != 0 && oldError != null && oldError.getLeft() == error) {

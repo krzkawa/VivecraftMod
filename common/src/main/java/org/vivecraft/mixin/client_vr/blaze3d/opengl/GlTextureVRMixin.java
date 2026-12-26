@@ -2,6 +2,7 @@ package org.vivecraft.mixin.client_vr.blaze3d.opengl;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import com.mojang.renderpearl.backend.opengl.GlTexture;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -11,9 +12,9 @@ import org.vivecraft.client_vr.render.helpers.graphics.opengl.ExternalGlTexture;
 public class GlTextureVRMixin {
 
     @WrapOperation(method = "destroyImmediately", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/backend/opengl/GlStateManager;_deleteTexture(I)V"), require = 1)
-    private void vivecraft$keepExternalTexture(int id, Operation<Void> original) {
+    private void vivecraft$keepExternalTexture(GlStateManager instance, int id, Operation<Void> original) {
         if (!((Object) this instanceof ExternalGlTexture)) {
-            original.call(id);
+            original.call(instance, id);
         }
     }
 }

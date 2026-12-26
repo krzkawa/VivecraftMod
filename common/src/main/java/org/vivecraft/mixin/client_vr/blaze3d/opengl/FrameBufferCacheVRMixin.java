@@ -1,9 +1,9 @@
 package org.vivecraft.mixin.client_vr.blaze3d.opengl;
 
+import org.vivecraft.client_vr.render.helpers.graphics.opengl.OpenGLHelper;
 import com.mojang.renderpearl.backend.opengl.DirectStateAccess;
 import com.mojang.renderpearl.backend.opengl.FrameBufferAttachment;
 import com.mojang.renderpearl.backend.opengl.FrameBufferCache;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import com.mojang.renderpearl.backend.opengl.GlTextureView;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
@@ -75,8 +75,8 @@ public class FrameBufferCacheVRMixin {
         if (!hasLayer) return;
 
         int fbo = dsa.createFrameBufferObject();
-        int previous = GlStateManager.getFrameBuffer(GL30.GL_DRAW_FRAMEBUFFER);
-        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, fbo);
+        int previous = OpenGLHelper.state().getFrameBuffer(GL30.GL_DRAW_FRAMEBUFFER);
+        OpenGLHelper.state()._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, fbo);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             IntBuffer drawBuffers = stack.mallocInt(Math.max(1, colorAttachments.size()));
             drawBuffers.put(0, GL11.GL_NONE);
@@ -105,7 +105,7 @@ public class FrameBufferCacheVRMixin {
             depthAttachment.addAssociatedFbo(key);
         }
         int status = GL30.glCheckFramebufferStatus(GL30.GL_DRAW_FRAMEBUFFER);
-        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previous);
+        OpenGLHelper.state()._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previous);
         if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
             throw new IllegalStateException("Layer framebuffer incomplete: 0x" + Integer.toHexString(status));
         }

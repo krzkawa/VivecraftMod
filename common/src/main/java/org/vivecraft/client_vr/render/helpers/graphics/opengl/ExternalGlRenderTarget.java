@@ -18,7 +18,7 @@ public class ExternalGlRenderTarget extends RenderTarget {
         this.width = width;
         this.height = height;
         this.colorTexture = new ExternalGlTexture(label, GpuFormat.RGBA8_UNORM, width, height, glId, layer,
-            device.frameBufferCache());
+            device);
         this.colorTextureView = device.createTextureView(this.colorTexture, 0, 1);
     }
 

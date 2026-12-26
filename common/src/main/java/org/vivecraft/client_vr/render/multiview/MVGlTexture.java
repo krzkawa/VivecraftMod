@@ -1,5 +1,6 @@
 package org.vivecraft.client_vr.render.multiview;
 
+import org.vivecraft.client_vr.render.helpers.graphics.opengl.OpenGLHelper;
 import org.vivecraft.client_vr.render.helpers.graphics.GraphicsHelper;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.device.GpuOutOfMemoryException;
@@ -28,13 +29,15 @@ public class MVGlTexture extends GlTexture {
     private int clearColorFbo = -1;
     private int readFbo = -1;
 
-    private MVGlTexture(int usage, String label, GpuFormat format, int width, int height, int id) {
-        super(usage, label, format, width, height, 1, 1, id, ((GlDevice)GraphicsHelper.backend()).frameBufferCache());
+    private MVGlTexture(
+        GlDevice device, int usage, String label, GpuFormat format, int width, int height, int id)
+    {
+        super(device, usage, label, format, width, height, 1, 1, id, device.frameBufferCache());
     }
 
     public static MVGlTexture create(String label, GpuFormat format, int width, int height) {
         GlStateManager.clearGlErrors();
-        int id = GlStateManager._genTexture();
+        int id = OpenGLHelper.state()._genTexture();
 
         int previous = GL11.glGetInteger(GL30.GL_TEXTURE_BINDING_2D_ARRAY);
         GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, id);
@@ -52,61 +55,61 @@ public class MVGlTexture extends GlTexture {
             GlConst.toGlExternalId(format), GlConst.toGlType(format), (ByteBuffer) null);
         GL11.glBindTexture(GL30.GL_TEXTURE_2D_ARRAY, previous);
 
-        int error = GlStateManager._getError();
+        int error = GL11.glGetError();
         if (error == GL11.GL_OUT_OF_MEMORY) {
-            GlStateManager._deleteTexture(id);
+            OpenGLHelper.state()._deleteTexture(id);
             throw new GpuOutOfMemoryException(
                 "Could not allocate multiview texture of " + width + "x" + height + " for " + label);
         } else if (error != GL11.GL_NO_ERROR) {
-            GlStateManager._deleteTexture(id);
+            OpenGLHelper.state()._deleteTexture(id);
             throw new IllegalStateException("OpenGL error " + error + " creating multiview texture " + label);
         }
 
-        return new MVGlTexture(
+        return new MVGlTexture((GlDevice) GraphicsHelper.backend(),
             GpuTexture.USAGE_RENDER_ATTACHMENT | GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_COPY_SRC,
             label, format, width, height, id);
     }
 
     public void clearColor(float r, float g, float b, float a) {
         if (this.clearColorFbo == -1) {
-            this.clearColorFbo = GlStateManager.glGenFramebuffers();
+            this.clearColorFbo = GL30.glGenFramebuffers();
             attachMultiview(this.clearColorFbo, this.id, 0, VIEWS);
         }
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, this.clearColorFbo);
+        OpenGLHelper.state()._glBindFramebuffer(GL30.GL_FRAMEBUFFER, this.clearColorFbo);
         GL11.glClearColor(r, g, b, a);
-        GlStateManager._disableScissorTest();
+        OpenGLHelper.state()._disableScissorTest();
         GlStateManager._clear(GL11.GL_COLOR_BUFFER_BIT);
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
+        OpenGLHelper.state()._glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
     }
 
     public void clearDepth(double depth) {
         if (this.clearDepthFbo == -1) {
-            this.clearDepthFbo = GlStateManager.glGenFramebuffers();
+            this.clearDepthFbo = GL30.glGenFramebuffers();
             attachMultiview(this.clearDepthFbo, 0, this.id, VIEWS);
         }
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, this.clearDepthFbo);
+        OpenGLHelper.state()._glBindFramebuffer(GL30.GL_FRAMEBUFFER, this.clearDepthFbo);
         GL11.glClearDepth(depth);
-        GlStateManager._depthMask(true);
-        GlStateManager._disableScissorTest();
+        OpenGLHelper.state()._depthMask(true);
+        OpenGLHelper.state()._disableScissorTest();
         GlStateManager._clear(GL11.GL_DEPTH_BUFFER_BIT);
-        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
+        OpenGLHelper.state()._glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
     }
 
     public void blitLayer(int layer, GpuTextureView dest, int dstWidth, int dstHeight) {
         GpuDevice device = RenderSystem.getDevice();
         if (GraphicsHelper.backend() instanceof GlDevice glDevice) {
             if (this.readFbo == -1) {
-                this.readFbo = GlStateManager.glGenFramebuffers();
+                this.readFbo = GL30.glGenFramebuffers();
             }
             int drawFbo = glDevice.frameBufferCache()
                 .getFbo(glDevice.directStateAccess(), Collections.singletonList((GlTextureView) dest), null);
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, this.readFbo);
+            OpenGLHelper.state()._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, this.readFbo);
             GL30.glFramebufferTextureLayer(GL30.GL_READ_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, this.id, 0, layer);
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFbo);
-            GlStateManager._disableScissorTest();
-            GlStateManager._glBlitFrameBuffer(0, 0, this.getWidth(0), this.getHeight(0), 0, 0, dstWidth, dstHeight,
+            OpenGLHelper.state()._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFbo);
+            OpenGLHelper.state()._disableScissorTest();
+            GL30.glBlitFramebuffer(0, 0, this.getWidth(0), this.getHeight(0), 0, 0, dstWidth, dstHeight,
                 GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
-            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
+            OpenGLHelper.state()._glBindFramebuffer(GL30.GL_FRAMEBUFFER, 0);
         }
     }
 
@@ -115,7 +118,7 @@ public class MVGlTexture extends GlTexture {
         if (!this.isClosed()) {
             for (int fbo : new int[]{this.clearColorFbo, this.clearDepthFbo, this.readFbo}) {
                 if (fbo != -1) {
-                    GlStateManager._glDeleteFramebuffers(fbo);
+                    OpenGLHelper.state()._glDeleteFramebuffers(fbo);
                 }
             }
             this.clearColorFbo = this.clearDepthFbo = this.readFbo = -1;

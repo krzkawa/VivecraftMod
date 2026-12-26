@@ -1,14 +1,15 @@
 package org.vivecraft.client_vr.render.helpers;
 
+import org.vivecraft.client_vr.render.helpers.graphics.opengl.OpenGLHelper;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.backend.opengl.GlDevice;
-import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.frontend.FrontendRenderPipeline;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -17,7 +18,6 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import org.joml.Vector4fc;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.opengl.*;
 import org.lwjgl.system.MemoryStack;
@@ -32,7 +32,6 @@ import org.vivecraft.mod_compat_vr.shaders.ShadersHelper;
 
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
-import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -138,12 +137,12 @@ public class MultiviewHelper {
     }
 
     public static boolean isMultiviewPass(RenderPassDescriptor descriptor) {
-        for (RenderPassDescriptor.Attachment<Optional<Vector4fc>> attachment : descriptor.colorAttachments()) {
-            if (attachment != null && isMultiviewView(attachment.textureView())) {
+        for (RenderPassDescriptor.Attachment attachment : descriptor.attachments()) {
+            if (isMultiviewView(attachment.textureView())) {
                 return true;
             }
         }
-        return descriptor.depthAttachment() != null && isMultiviewView(descriptor.depthAttachment().textureView());
+        return false;
     }
 
     public static boolean isLayeredPostActive() {
@@ -221,11 +220,13 @@ public class MultiviewHelper {
      *
      * @return the compiled pipeline, or {@code null} if it doesn't compile
      */
-    public static @Nullable FrontendRenderPipeline compilePipeline(RenderPipeline pipeline, ShaderSource shaderSource) {
+    public static @Nullable FrontendRenderPipeline compilePipeline(
+        RenderPipeline pipeline, RenderPassLayout.Subpass subpass, ShaderSource shaderSource)
+    {
         COMPILING.set(true);
         try {
-            return (FrontendRenderPipeline) RenderSystem.getDevice()
-                .compilePipeline(pipeline, shaderSource, Runnable::run).join().finishCompile();
+            return (FrontendRenderPipeline) RenderSystem.getPipelineBuilder()
+                .compilePipeline(pipeline, subpass, shaderSource).finishCompile();
         } finally {
             COMPILING.set(false);
         }
@@ -327,8 +328,8 @@ public class MultiviewHelper {
     }
 
     public static void attachMultiview(int fbo, int[] colorIds, int depthId, int views) {
-        int previous = GlStateManager.getFrameBuffer(GL30.GL_DRAW_FRAMEBUFFER);
-        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, fbo);
+        int previous = OpenGLHelper.state().getFrameBuffer(GL30.GL_DRAW_FRAMEBUFFER);
+        OpenGLHelper.state()._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, fbo);
         try (MemoryStack stack = MemoryStack.stackPush()) {
             IntBuffer drawBuffers = stack.mallocInt(Math.max(1, colorIds.length));
             for (int i = 0; i < colorIds.length; i++) {
@@ -350,7 +351,7 @@ public class MultiviewHelper {
                 depthId, 0, 0, views);
         }
         int status = GL30.glCheckFramebufferStatus(GL30.GL_DRAW_FRAMEBUFFER);
-        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previous);
+        OpenGLHelper.state()._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, previous);
         if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
             throw new IllegalStateException("Multiview framebuffer incomplete: 0x" + Integer.toHexString(status));
         }

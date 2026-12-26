@@ -1,5 +1,6 @@
 package org.vivecraft.mixin.client_vr.blaze3d.opengl;
 
+import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import com.mojang.renderpearl.backend.opengl.GlCommandEncoder;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import org.joml.Vector4fc;
@@ -14,8 +15,8 @@ import org.vivecraft.client_vr.render.multiview.MVGlTexture;
 
 @Mixin(GlCommandEncoder.class)
 public class GlCommandEncoderVRMixin {
-    @WrapWithCondition(method = {"submitRenderPass", "clearColorTexture", "clearColorAndDepthTextures", "clearDepthTexture"}, at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/backend/opengl/GlStateManager;_glBindFramebuffer(II)V"), require = 5)
-    private boolean vivecraft$keepFramebufferBound(int target, int framebuffer) {
+    @WrapWithCondition(method = {"submitRenderPass", "clearColorTexture", "clearColorAndDepthTextures", "clearDepthTexture", "clearStencilTexture"}, at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/backend/opengl/GlStateManager;_glBindFramebuffer(II)V"), require = 6)
+    private boolean vivecraft$keepFramebufferBound(GlStateManager instance, int target, int framebuffer) {
         return framebuffer != 0 || !VRState.VR_RUNNING;
     }
 

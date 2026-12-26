@@ -1,5 +1,9 @@
 package org.vivecraft.client_vr.render.helpers.graphics.vulkan;
 
+import java.util.Set;
+import java.util.IdentityHashMap;
+import java.util.Collections;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
 import org.vivecraft.client_vr.render.helpers.graphics.GraphicsHelper;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -13,6 +17,11 @@ public class ExternalVulkanRenderTarget extends RenderTarget {
     public static long PENDING_IMAGE = 0L;
 
     public static boolean PENDING_SRGB_VIEW = false;
+
+    /**
+     * views that write sRGB, they need render passes with that format
+     */
+    public static final Set<GpuTextureView> SRGB_VIEWS = Collections.newSetFromMap(new IdentityHashMap<>());
 
     public final long vkImage;
 
@@ -40,6 +49,15 @@ public class ExternalVulkanRenderTarget extends RenderTarget {
         } finally {
             PENDING_SRGB_VIEW = false;
         }
+        if (srgb) {
+            SRGB_VIEWS.add(this.colorTextureView);
+        }
+    }
+
+    @Override
+    public void destroyBuffers() {
+        SRGB_VIEWS.remove(this.colorTextureView);
+        super.destroyBuffers();
     }
 
     @Override
