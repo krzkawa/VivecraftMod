@@ -181,6 +181,14 @@ public abstract class GameRendererVRMixin
         this.vivecraft$shouldDrawGui = shouldDrawGui;
     }
 
+    @WrapWithCondition(method = "render", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/CommandEncoder;clearColorAndDepthTextures(Lcom/mojang/blaze3d/textures/GpuTexture;ILcom/mojang/blaze3d/textures/GpuTexture;D)V"), require = 1)
+    private boolean vivecraft$skipDoubleClear(
+        CommandEncoder instance, GpuTexture colorTexture, int clearColor, GpuTexture depthTexture,
+        double clearDepth)
+    {
+        return !RenderPassType.isWorldOnly();
+    }
+
     @Inject(method = "render", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/CommandEncoder;clearDepthTexture(Lcom/mojang/blaze3d/textures/GpuTexture;D)V"), cancellable = true)
     private void vivecraft$mainMenu(DeltaTracker deltaTracker, boolean renderLevel, CallbackInfo ci) {
         if (RenderPassType.isVanilla()) {
@@ -221,6 +229,7 @@ public abstract class GameRendererVRMixin
     {
         return RenderPassType.isVanilla() || (!vivecraft$DATA_HOLDER.viewOnly && this.vivecraft$shouldDrawScreen);
     }
+
 
     @Inject(method = "extract", at = @At("TAIL"))
     private void vivecraft$extractVRState(CallbackInfo ci, @Local(ordinal = 0) float partialTick) {

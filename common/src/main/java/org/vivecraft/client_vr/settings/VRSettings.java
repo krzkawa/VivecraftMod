@@ -178,6 +178,7 @@ public class VRSettings {
 
     public enum VRProvider implements OptionEnum<VRProvider> {
         OPENVR,
+        OPENXR,
         NULLVR
     }
 
@@ -241,7 +242,7 @@ public class VRSettings {
     public int version = UNKNOWN_VERSION;
 
     @SettingField(VrOptions.VR_PLUGIN)
-    public VRProvider stereoProviderPluginID = VRProvider.OPENVR;
+    public VRProvider stereoProviderPluginID = VRProvider.OPENXR;
     public boolean storeDebugAim = false;
     @SettingField
     public int smoothRunTickCount = 20;
@@ -306,6 +307,8 @@ public class VRSettings {
     public boolean fbtExtendedCalibrated = false;
     @SettingField
     public boolean unlabeledTrackersUsed = false;
+    @SettingField(VrOptions.ENABLE_MULTIVIEW)
+    public boolean enableMultiview = true;
     @SettingField(VrOptions.OSC_TRACKER_PORT)
     public int oscTrackerPort = 9000;
     @SettingField(config = "FBTOFFSETS")
@@ -691,7 +694,7 @@ public class VRSettings {
     @SettingField(VrOptions.CHAT_MESSAGE_STENCIL)
     public boolean showChatMessageStencil = true;
     @SettingField(value = VrOptions.VR_ENABLED, config = "vrEnabled")
-    public boolean vrEnabled = false;
+    public boolean vrEnabled = true;
     @SettingField(VrOptions.VR_CLOSE_WITH_RUNTIME)
     public boolean closeWithRuntime = true;
     @SettingField(VrOptions.VR_REMEMBER_ENABLED)
@@ -728,6 +731,12 @@ public class VRSettings {
 
     @SettingField
     public String requiredVulkanDeviceExtensions = "";
+
+    @SettingField
+    public String requiredVulkanMinAPIVersion = "";
+
+    @SettingField
+    public String requiredVulkanDeviceUUID = "";
 
     /**
      * This isn't actually used, it's only a dummy field to save the value from vanilla Options.
@@ -2414,6 +2423,7 @@ public class VRSettings {
         PLAYER_LIMBS_LIMIT(OptionType.BOOLEAN), // doesn't split connected limbs when over length
         PLAYER_WALK_ANIM(OptionType.BOOLEAN), // if the walk animation should show on top of fbt
         PLAYER_ARM_ANIM(OptionType.BOOLEAN), // if the player arm should swing with attacks, item using
+        ENABLE_MULTIVIEW(OptionType.BOOLEAN),
         APPLY_PLAYER_WORLDSCALE(OptionType.BOOLEAN), // scales other player models with their worldscale
         OSC_TRACKER_PORT(0, 65535, 1, 0) { // port to receive ocs data
 
@@ -2560,10 +2570,26 @@ public class VRSettings {
                 }
             }
         },
-        NULLVR_HAPTICS(OptionType.BOOLEAN),
-        NULLVR_IPD(0.05F, 0.2F, 0.001F, 3),
-        NULLVR_EYE_ANGLE(0F, 25F, 0.5F, 1),
-        NULLVR_FOV(50F, 120F, 1F, 0);
+        NULLVR_HAPTICS(OptionType.BOOLEAN), // plays a sound and particles for haptics with nullvr
+        NULLVR_IPD(0.05F, 0.2F, 0.001F, 3), // eye distance for nullvr
+        NULLVR_EYE_ANGLE(0F, 25F, 0.5F, 1) { // eye projection angle for nullvr
+
+            @Override
+            void onOptionChange() {
+                if (VRState.VR_INITIALIZED) {
+                    ClientDataHolderVR.getInstance().vrRenderer.invalidateProjectionMatrix();
+                }
+            }
+        },
+        NULLVR_FOV(50F, 120F, 1F, 0) { // eye fov for nullvr
+
+            @Override
+            void onOptionChange() {
+                if (VRState.VR_INITIALIZED) {
+                    ClientDataHolderVR.getInstance().vrRenderer.invalidateProjectionMatrix();
+                }
+            }
+        };
         private final OptionType type;
         private final float valueStep;
         private final float valueMin;

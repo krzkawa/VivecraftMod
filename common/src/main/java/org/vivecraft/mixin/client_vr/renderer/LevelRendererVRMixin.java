@@ -50,6 +50,7 @@ import org.vivecraft.client_vr.extensions.LevelRendererExtension;
 import org.vivecraft.client_vr.extensions.LevelTargetBundleExtension;
 import org.vivecraft.client_vr.gameplay.interact_modules.BlockInteractionModule;
 import org.vivecraft.client_vr.render.helpers.RenderHelper;
+import org.vivecraft.client_vr.render.helpers.MultiviewHelper;
 import org.vivecraft.client_vr.render.helpers.VREffectsHelper;
 import org.vivecraft.client_vr.render.renderstates.VRRenderState;
 import org.vivecraft.client_xr.render_pass.RenderPassType;
@@ -125,6 +126,14 @@ public abstract class LevelRendererVRMixin implements ResourceManagerReloadListe
                 frameGraphBuilder.createInternal("vrunoccluded", renderTargetDescriptor));
             this.targets.replace(LevelTargetBundleExtension.HANDS_TARGET_ID,
                 frameGraphBuilder.createInternal("vrhands", renderTargetDescriptor));
+        }
+    }
+
+    @Inject(method = "doEntityOutline", at = @At("HEAD"), cancellable = true)
+    private void vivecraft$noMultiviewOutlines(CallbackInfo ci) {
+        // there is nothing in the target when rendering with multiview
+        if (MultiviewHelper.ACTIVE) {
+            ci.cancel();
         }
     }
 

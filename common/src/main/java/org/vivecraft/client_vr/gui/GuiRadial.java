@@ -12,7 +12,7 @@ import org.vivecraft.client.gui.framework.screens.TwoHandedScreen;
 import org.vivecraft.client_vr.ClientDataHolderVR;
 import org.vivecraft.client_vr.MethodHolder;
 import org.vivecraft.client_vr.provider.MCVR;
-import org.vivecraft.client_vr.provider.openvr_lwjgl.VRInputAction;
+import org.vivecraft.client_vr.provider.control.InputAction;
 
 public class GuiRadial extends TwoHandedScreen {
     private boolean isShift = false;
@@ -41,7 +41,7 @@ public class GuiRadial extends TwoHandedScreen {
                 .filter(keymapping -> keymapping.getName().equalsIgnoreCase(current))
                 .findFirst()
                 .ifPresent(keymapping -> {
-                    VRInputAction vrinputaction = MCVR.get().getInputAction(this.arr[index]);
+                    InputAction vrinputaction = MCVR.get().getInputAction(this.arr[index]);
                     String label = I18n.get(keymapping.getName());
                     // show the item in hotbar slot keybinds instead of "Hotbar Slot N"
                     String name = keymapping.getName();

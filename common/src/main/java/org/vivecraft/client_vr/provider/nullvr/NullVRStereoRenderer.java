@@ -7,16 +7,13 @@ import org.joml.Matrix4f;
 import org.joml.Vector2i;
 import org.joml.Vector2ic;
 import org.lwjgl.opengl.GL11;
+import org.vivecraft.api.client.data.RenderPass;
 import org.vivecraft.client_vr.ClientDataHolderVR;
 import org.vivecraft.client_vr.provider.MCVR;
 import org.vivecraft.client_vr.provider.VRRenderer;
-import org.vivecraft.client_vr.render.helpers.graphics.GraphicsHelper;
 import org.vivecraft.client_vr.settings.VRSettings;
 
 public class NullVRStereoRenderer extends VRRenderer {
-
-    private float lastFov = -1;
-    private float lastAngle = -1;
 
     public NullVRStereoRenderer(MCVR vr) {
         super(vr);
@@ -34,44 +31,11 @@ public class NullVRStereoRenderer extends VRRenderer {
     }
 
     @Override
-    public Matrix4f getCachedProjectionMatrix(int eyeType, float nearClip, float farClip) {
-        if (this.lastFov != ClientDataHolderVR.getInstance().vrSettings.nullvrFOV ||
-            this.lastAngle != ClientDataHolderVR.getInstance().vrSettings.nullvrEyeAngle)
-        {
-            // reset far clip plane to force a projection fetch
-            this.lastFarClip = 0F;
-            this.lastFov = ClientDataHolderVR.getInstance().vrSettings.nullvrFOV;
-            this.lastAngle = ClientDataHolderVR.getInstance().vrSettings.nullvrEyeAngle;
-        }
-        return super.getCachedProjectionMatrix(eyeType, nearClip, farClip);
-    }
-
-    @Override
     protected Matrix4f getProjectionMatrix(int eyeType, float nearClip, float farClip) {
         return new Matrix4f().setPerspectiveOffCenter(
             Mth.DEG_TO_RAD * ClientDataHolderVR.getInstance().vrSettings.nullvrFOV,
             Mth.DEG_TO_RAD * ClientDataHolderVR.getInstance().vrSettings.nullvrEyeAngle * (eyeType == 0 ? -1F : 1F), 0F,
             1.0F, nearClip, farClip, RenderSystem.getDevice().isZZeroToOne());
-    }
-
-    @Override
-    public void createRenderTexture(int lwidth, int lheight) {
-        // generate eye textures
-        for (int i = 0; i < 2; i++) {
-            int prevTexture = GlStateManager._getInteger(GL11.GL_TEXTURE_BINDING_2D);
-            this.eyeTextureId[i] = GlStateManager._genTexture();
-            GlStateManager._bindTexture(this.eyeTextureId[i]);
-            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-            GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-            GlStateManager._texImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, lwidth, lheight, 0, GL11.GL_RGBA,
-                GL11.GL_INT,
-                null);
-
-            GlStateManager._bindTexture(prevTexture);
-            GraphicsHelper.INSTANCE.checkError((i == 0 ? "Left" : "Right") + " Eye framebuffer setup");
-        }
-
-        this.lastError = GraphicsHelper.INSTANCE.checkError("create VR textures");
     }
 
     @Override
@@ -88,22 +52,15 @@ public class NullVRStereoRenderer extends VRRenderer {
         return false;
     }
 
+
+    @Override
+    public float[] getStencilMask(RenderPass eye) {
+        return null;
+    }
+
     @Override
     public String getName() {
         return "NullVR";
     }
 
-    @Override
-    protected void destroyBuffers() {
-        super.destroyBuffers();
-        if (this.eyeTextureId[0] > -1) {
-            GlStateManager._deleteTexture(this.eyeTextureId[0]);
-            this.eyeTextureId[0] = -1;
-        }
-
-        if (this.eyeTextureId[1] > -1) {
-            GlStateManager._deleteTexture(this.eyeTextureId[1]);
-            this.eyeTextureId[1] = -1;
-        }
-    }
 }

@@ -24,6 +24,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.resources.language.I18n;
+import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -76,7 +77,7 @@ import org.vivecraft.client_vr.gameplay.KeybindHandler;
 import org.vivecraft.client_vr.gameplay.screenhandlers.GuiHandler;
 import org.vivecraft.client_vr.gameplay.trackers.TelescopeTracker;
 import org.vivecraft.client_vr.provider.MCVR;
-import org.vivecraft.client_vr.provider.openvr_lwjgl.VRInputAction;
+import org.vivecraft.client_vr.provider.control.InputAction;
 import org.vivecraft.client_vr.render.MirrorNotification;
 import org.vivecraft.client_vr.render.RenderConfigException;
 import org.vivecraft.client_vr.render.VRFirstPersonArmSwing;
@@ -112,6 +113,18 @@ public abstract class MinecraftVRMixin implements MinecraftExtension {
 
     @Shadow
     public Screen screen;
+
+    @Shadow
+    private volatile boolean pause;
+
+    @Shadow
+    private volatile boolean running;
+
+    @Shadow
+    private IntegratedServer singleplayerServer;
+
+    @Shadow
+    public abstract void pauseGame(boolean suppressPauseMenuIfWeReallyArePausing);
 
     @Shadow
     @Final
@@ -184,7 +197,7 @@ public abstract class MinecraftVRMixin implements MinecraftExtension {
         }
     }
 
-    @Inject(method = "destroy", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;hasDelayedCrash()Z"))
+    @Inject(method = "destroy", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;close()V"))
     private void vivecraft$destroyVR(CallbackInfo ci) {
         try {
             // the game crashed probably not because of us, so keep the vr choice
@@ -207,6 +220,16 @@ public abstract class MinecraftVRMixin implements MinecraftExtension {
         if (!VRState.VR_INITIALIZED) {
             return;
         }
+
+        // handle vr events, regardless of VR active state
+        ClientDataHolderVR.getInstance().vr.handleEvents();
+        if (ClientDataHolderVR.getInstance().vr.isSuspended()) {
+            vivecraft$waitForSession();
+            if (!this.running || !VRState.VR_ENABLED) {
+                return;
+            }
+        }
+
         boolean vrActive = !ClientDataHolderVR.getInstance().vrSettings.vrHotswitchingEnabled ||
             ClientDataHolderVR.getInstance().vr.isActive();
         if (VRState.VR_RUNNING != vrActive && (ClientNetworking.SERVER_ALLOWS_VR_SWITCHING || this.player == null)) {
@@ -225,6 +248,29 @@ public abstract class MinecraftVRMixin implements MinecraftExtension {
             // do the intended polling
             this.vivecraft$poll();
         }
+    }
+
+    /**
+     * pauses the game until the runtime accepts frames again
+     */
+    @Unique
+    private void vivecraft$waitForSession() {
+        VRSettings.LOGGER.info("Vivecraft: VR session suspended, waiting for it");
+        if (this.level != null) {
+            this.pauseGame(false);
+            // usually set at the end of a frame, the integrated server stops ticking with it
+            this.pause = this.singleplayerServer != null && !this.singleplayerServer.isPublished();
+        }
+        while (this.running && VRState.VR_ENABLED && ClientDataHolderVR.getInstance().vr.isSuspended()) {
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            ClientDataHolderVR.getInstance().vr.handleEvents();
+        }
+        VRSettings.LOGGER.info("Vivecraft: VR session continues");
     }
 
     @Unique
@@ -307,7 +353,7 @@ public abstract class MinecraftVRMixin implements MinecraftExtension {
             try {
                 Profiler.get().push("setupRenderConfiguration");
                 GraphicsHelper.INSTANCE.checkError("pre render setup");
-                ClientDataHolderVR.getInstance().vrRenderer.setupRenderConfiguration();
+                ClientDataHolderVR.getInstance().vrRenderer.setupRenderConfiguration(true);
                 GraphicsHelper.INSTANCE.checkError("post render setup");
             } catch (Exception e) {
                 // something went wrong, disable VR
@@ -376,6 +422,15 @@ public abstract class MinecraftVRMixin implements MinecraftExtension {
                 RenderHelper.drawVRConnectingMessage();
             }
             original.call(instance);
+        }
+    }
+
+    @Inject(method = "renderFrame", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/systems/RenderSystem;flipFrame(Lcom/mojang/blaze3d/TracyFrameCapture;)V"), require = 1)
+    private void vivecraft$vrAfterSubmit(CallbackInfo ci) {
+        if (VRState.VR_RUNNING && ClientDataHolderVR.getInstance().vrRenderer != null) {
+            Profiler.get().push("vrSubmit");
+            ClientDataHolderVR.getInstance().vrRenderer.afterSubmit();
+            Profiler.get().pop();
         }
     }
 
@@ -681,7 +736,7 @@ public abstract class MinecraftVRMixin implements MinecraftExtension {
             dataHolder.vr.processBindings();
 
             Profiler.get().popPush("vrInputActionsTick");
-            for (VRInputAction vrinputaction : dataHolder.vr.getInputActions()) {
+            for (InputAction vrinputaction : dataHolder.vr.getInputActions()) {
                 vrinputaction.tick();
             }
 
@@ -898,7 +953,7 @@ public abstract class MinecraftVRMixin implements MinecraftExtension {
                 }
                 // unpress any keys we simulated for VR
                 if (MCVR.get() != null) {
-                    for (VRInputAction action : MCVR.get().getInputActions()) {
+                    for (InputAction action : MCVR.get().getInputActions()) {
                         action.unpressBindingImmediately();
                     }
                 }

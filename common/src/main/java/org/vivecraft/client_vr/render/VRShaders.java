@@ -85,6 +85,16 @@ public class VRShaders {
         .withVertexFormat(DefaultVertexFormat.POSITION_TEX, VertexFormat.Mode.QUADS)
         .build();
 
+    public static final RenderPipeline POST_PROCESSING_SRGB_PIPELINE = RenderPipeline.builder()
+        .withLocation(Identifier.fromNamespaceAndPath("vivecraft", "pipeline/vivecraft_post_processing_srgb"))
+        .withVertexShader(Identifier.fromNamespaceAndPath("vivecraft", "core/passthrough_vr"))
+        .withFragmentShader(Identifier.fromNamespaceAndPath("vivecraft", "core/postprocessing_vr"))
+        .withShaderDefine("VIVECRAFT_SRGB_OUTPUT")
+        .withUniform(PostProcessUBO.UBO_NAME, UniformType.UNIFORM_BUFFER)
+        .withSampler(POST_PROCESSING_COLOR_SAMPLER)
+        .withVertexFormat(DefaultVertexFormat.POSITION_TEX, VertexFormat.Mode.QUADS)
+        .build();
+
     // blit shader
     public static final String BLIT_VR_COLOR_SAMPLER = "DiffuseSampler";
 
@@ -104,6 +114,15 @@ public class VRShaders {
         .withSampler(BLIT_VR_COLOR_SAMPLER)
         .withVertexFormat(DefaultVertexFormat.POSITION_TEX, VertexFormat.Mode.QUADS)
         .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+        .build();
+
+    public static final RenderPipeline GAMMA_CORRECTION_PIPELINE = RenderPipeline.builder()
+        .withLocation(Identifier.fromNamespaceAndPath("vivecraft", "pipeline/vivecraft_gamma"))
+        .withVertexShader(Identifier.fromNamespaceAndPath("vivecraft", "core/passthrough_vr"))
+        .withFragmentShader(Identifier.fromNamespaceAndPath("vivecraft", "core/gamma"))
+        .withSampler(BLIT_VR_COLOR_SAMPLER)
+        .withVertexFormat(DefaultVertexFormat.POSITION_TEX, VertexFormat.Mode.QUADS)
+        .withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_COLOR))
         .build();
 
     public static final RenderPipeline SOLID_ALPHA_PIPELINE = RenderPipeline.builder()

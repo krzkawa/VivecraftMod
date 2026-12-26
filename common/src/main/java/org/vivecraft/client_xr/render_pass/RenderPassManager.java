@@ -62,7 +62,7 @@ public class RenderPassManager {
         setRenderTarget(INSTANCE.vanillaRenderTarget);
     }
 
-    private static void setRenderTarget(RenderTarget target) {
+    public static void setRenderTarget(RenderTarget target) {
         MC.mainRenderTarget = target;
     }
 }

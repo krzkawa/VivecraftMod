@@ -46,8 +46,7 @@ accessible method net/minecraft/client/KeyMapping release ()V
 accessible method net/minecraft/client/ToggleKeyMapping release ()V
 accessible field net/minecraft/client/KeyMapping key Lcom/mojang/blaze3d/platform/InputConstants$Key;
 
-# to create custom GL textures
-accessible method com/mojang/blaze3d/opengl/GlTexture <init> (ILjava/lang/String;Lcom/mojang/blaze3d/textures/TextureFormat;IIIII)V
+# to identify graphics api
 accessible class com/mojang/blaze3d/opengl/GlDevice
 accessible field com/mojang/blaze3d/systems/GpuDevice backend Lcom/mojang/blaze3d/systems/GpuDeviceBackend;
 
@@ -120,3 +119,10 @@ accessible field net/minecraft/client/renderer/RenderPipelines TEXT_SNIPPET Lcom
 accessible class com/mojang/blaze3d/opengl/GlRenderPass
 accessible field com/mojang/blaze3d/opengl/GlRenderPass samplers Ljava/util/HashMap;
 accessible field com/mojang/blaze3d/opengl/GlRenderPass pipeline Lcom/mojang/blaze3d/opengl/GlRenderPipeline;
+
+# multiview
+accessible class com/mojang/blaze3d/opengl/GlDevice$ShaderCompilationKey
+accessible method com/mojang/blaze3d/opengl/GlDevice$ShaderCompilationKey <init> (Lnet/minecraft/resources/Identifier;Lcom/mojang/blaze3d/shaders/ShaderType;Lnet/minecraft/client/renderer/ShaderDefines;)V
+accessible class com/mojang/blaze3d/opengl/GlCommandEncoder
+accessible class com/mojang/blaze3d/opengl/GlTexture
+accessible method com/mojang/blaze3d/opengl/DirectStateAccess blitFrameBuffers (IIIIIIIIIIII)V
