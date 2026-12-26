@@ -16,3 +16,5 @@ Built with `./gradlew :fabric:assemble` on Java 25, with Forge and NeoForge turn
 `26.2/vivecraft-26.2-1.3.15-mojo.3-fabric.jar`: branch `mojolauncher-26.2`, commit b7325bd6, sha256 85d58ff0fccaaff6ad1d48742b6e07bdf08361e3fc410519ce0ff4d58cf6836e. Pauses instead of closing when the headset pauses VR, and exits cleanly.
 
 `26.2/vivecraft-26.2-1.3.15-mojo.4-fabric.jar`: branch `mojolauncher-26.2`, commit cc53afa5, sha256 9637acf16b08c6c30c54f529a2e825645dbb3b2e25a7d897a7eac3e1e106a896. Uses the controller layout of QuestCraft for 1.21.11 and fixes the controller input.
+
+`26.2/vivecraft-26.2-1.3.15-mojo.5-fabric.jar`: branch `mojolauncher-26.2`, commit 455246a2, sha256 5927d41fc697f5d58a73873d0e17eec911882e2b9647b12bbe1f007c8e689388. Sprints when the left thumbstick is clicked.
