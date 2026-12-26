@@ -12,6 +12,8 @@ import com.mojang.blaze3d.textures.GpuTextureView;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.state.level.LevelRenderState;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.*;
@@ -77,6 +79,19 @@ public class MultiviewHelper {
     private static GpuBuffer eyeUniformBuffer;
 
     private static String loggedReason = "";
+    private static boolean glowingEntities = false;
+
+    /**
+     * the outlines of glowing entities can't be drawn with multiview on OpenGL, so it is turned off while there are any.
+     * vanilla always allows outlines in a level, so its own flag doesn't tell if one is visible
+     */
+    public static void updateOutlines(LevelRenderState state) {
+        glowingEntities = state.entityRenderStates.stream().anyMatch(EntityRenderState::appearsGlowing);
+        if (ACTIVE && !isVulkan()) {
+            // an entity that starts to glow gets its outline in the next frame, without multiview
+            state.shouldShowEntityOutlines = false;
+        }
+    }
 
     public static boolean shouldUseMultiview() {
         String reason = getDisabledReason();
@@ -100,8 +115,8 @@ public class MultiviewHelper {
         if (ShadersHelper.isShaderActive()) return "shaderpack active";
         if (!isVulkan()) {
             if (MC.options.improvedTransparency().get()) return "improved transparency on";
-            if (MC.level != null && MC.gameRenderer.gameRenderState().levelRenderState.shouldShowEntityOutlines) {
-                return "entity outlines visible";
+            if (MC.level != null && glowingEntities) {
+                return "glowing entities visible";
             }
         }
         if (DATA_HOLDER.vrRenderer == null || DATA_HOLDER.vrRenderer.framebufferVrRender == null ||

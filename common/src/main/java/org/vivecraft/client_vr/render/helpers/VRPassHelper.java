@@ -62,6 +62,9 @@ public class VRPassHelper {
             MC.gameRenderer.update(deltaTracker);
             Profiler.get().popPush("extract");
             MC.gameRenderer.extract(deltaTracker, renderLevel);
+            if (renderLevel) {
+                MultiviewHelper.updateOutlines(MC.gameRenderer.gameRenderState().levelRenderState);
+            }
             Profiler.get().pop();
         }
 
