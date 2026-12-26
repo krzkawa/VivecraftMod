@@ -20,3 +20,5 @@ Built with `./gradlew :fabric:assemble` on Java 25, with Forge and NeoForge turn
 `26.2/vivecraft-26.2-1.3.15-mojo.5-fabric.jar`: branch `mojolauncher-26.2`, commit 455246a2, sha256 5927d41fc697f5d58a73873d0e17eec911882e2b9647b12bbe1f007c8e689388. Sprints when the left thumbstick is clicked.
 
 `26.3/vivecraft-26.3-1.3.19-mojo.1-fabric.jar`: branch `mojolauncher-26.3`, commit da68790e, sha256 a7e0caeb77153e79ce6e8cda4e7ddb04f3c40d4183afbc29d6cdda48d34d73a1. Everything above for Minecraft 26.3. Only tested on a PC so far.
+
+`26.4/vivecraft-26.4-1.3.19-a1-mojo.1-fabric.jar`: branch `mojolauncher-26.4`, commit 2184d5a9, sha256 59a9ae611dc7aa2da858895d54ded217cc2cb989fe8bc083389384db3cdf3f2f. The same for Minecraft 26.4 and 26.4.1, based on an alpha of Vivecraft. Only tested on a PC so far.
