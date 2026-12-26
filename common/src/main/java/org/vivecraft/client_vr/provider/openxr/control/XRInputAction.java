@@ -8,8 +8,8 @@ import org.vivecraft.client_vr.provider.control.ControllerType;
 import org.vivecraft.client_vr.provider.control.InputAction;
 import org.vivecraft.client_vr.provider.control.VRInputActionSet;
 
-import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +19,13 @@ public class XRInputAction extends InputAction {
     private final Map<String, List<HandedAction>> handles = new HashMap<>();
     public int activeAction;
 
-    public record HandedAction(Long handle, ControllerType hand, ActionType action) {}
+    /**
+     * @param handle handle of the OpenXR action
+     * @param hand   controller the input is on
+     * @param action how the input is read
+     * @param origin path of the input, two actions with the same origin are on the same button
+     */
+    public record HandedAction(Long handle, ControllerType hand, ActionType action, long origin) {}
 
     public final List<DigitalData> digitalData = new ArrayList<>();
     public final List<AnalogData> analogData = new ArrayList<>();
@@ -39,14 +45,9 @@ public class XRInputAction extends InputAction {
         return handles.getOrDefault(controller, List.of());
     }
 
-    public void addHandle(String controller, Long handle, ControllerType hand, ActionType actionType) {
-        if (!handles.containsKey(controller)) {
-            var list = new ArrayList<HandedAction>();
-            list.add(new HandedAction(handle, hand, actionType));
-            handles.put(controller, list);
-        } else {
-            handles.get(controller).add(new HandedAction(handle, hand, actionType));
-        }
+    public void addHandle(String controller, Long handle, ControllerType hand, ActionType actionType, long origin) {
+        this.handles.computeIfAbsent(controller, c -> new ArrayList<>())
+            .add(new HandedAction(handle, hand, actionType, origin));
         this.analogData.add(new AnalogData());
         this.digitalData.add(new DigitalData());
     }
@@ -59,35 +60,39 @@ public class XRInputAction extends InputAction {
         return this.analogData;
     }
 
-    @Nullable
-    public HandedAction getActiveAction(String[] controllers) {
-        if (this.activeAction == 0) {
-            return null;
+    /**
+     * @return if the data of the given index belongs to this action, handed actions only use the data of the current hand
+     */
+    private boolean isForCurrentHand(int index) {
+        return !this.isHanded() || this.digitalData.get(index).hand == this.currentHand;
+    }
+
+    /**
+     * releases all inputs that weren't read, because their controller is off or asleep
+     *
+     * @param read indices that were read
+     */
+    public void releaseUnread(BitSet read) {
+        for (int i = 0; i < this.digitalData.size(); i++) {
+            if (read.get(i)) continue;
+            DigitalData digital = this.digitalData.get(i);
+            digital.isChanged = digital.state;
+            digital.state = false;
+            digital.isActive = false;
+            digital.hold = false;
+            AnalogData analog = this.analogData.get(i);
+            analog.x = analog.y = analog.deltaX = analog.deltaY = 0.0F;
+            analog.isChanged = false;
+            analog.isActive = false;
         }
-        return this.handles.get(controllers[this.digitalData().get(this.activeAction).hand.ordinal()])
-            .get(this.activeAction);
     }
 
     @Override
     public boolean isActive() {
         for (int i = 0; i < this.digitalData().size(); i++) {
-            DigitalData data = this.digitalData().get(i);
-            if (data.type == null) {
-                continue;
-            }
-            switch (data.type) {
-                case BOOLEAN, DOUBLE_PRESS, LONG_PRESS, HOLD, TOGGLE -> {
-                    if (this.digitalData().get(i).isActive) {
-                        this.activeAction = i;
-                        return true;
-                    }
-                }
-                case VEC1, VEC2 -> {
-                    if (this.analogData().get(i).isActive) {
-                        this.activeAction = i;
-                        return true;
-                    }
-                }
+            // the data is active for every type
+            if (this.isForCurrentHand(i) && this.digitalData().get(i).isActive) {
+                return true;
             }
         }
         return false;
@@ -97,7 +102,7 @@ public class XRInputAction extends InputAction {
     public boolean isButtonPressed() {
         for (int i = 0; i < this.digitalData().size(); i++) {
             DigitalData data = this.digitalData().get(i);
-            if (data.type == null) {
+            if (data.type == null || !this.isForCurrentHand(i)) {
                 continue;
             }
             switch (data.type) {
@@ -137,7 +142,7 @@ public class XRInputAction extends InputAction {
     @Override
     public boolean isButtonChanged() {
         for (int i = 0; i < this.digitalData().size(); i++) {
-            if (this.digitalData().get(i).isChanged) {
+            if (this.isForCurrentHand(i) && this.digitalData().get(i).isChanged) {
                 this.activeAction = i;
                 return true;
             }
@@ -147,16 +152,25 @@ public class XRInputAction extends InputAction {
 
     @Override
     public long getLastOrigin() {
-        if (this.activeAction == 0) {
-            return 0;
+        if (this.activeAction < this.digitalData().size() && this.isForCurrentHand(this.activeAction)) {
+            return this.digitalData().get(this.activeAction).activeOrigin;
         }
-        return digitalData().get(this.activeAction).activeOrigin;
+        // nothing was pressed on this hand yet
+        for (int i = 0; i < this.digitalData().size(); i++) {
+            if (this.isForCurrentHand(i) && this.digitalData().get(i).activeOrigin != 0L) {
+                return this.digitalData().get(i).activeOrigin;
+            }
+        }
+        return 0L;
     }
 
     //Multi-binds are a bit messy
     @Override
     public float getAxis1D(boolean delta) {
         for (int i = 0; i < this.analogData().size(); i++) {
+            if (!this.isForCurrentHand(i)) {
+                continue;
+            }
             AnalogData data = this.analogData().get(i);
             if (delta) {
                 if (Math.abs(data.deltaX) > 0.0f) {
@@ -188,6 +202,9 @@ public class XRInputAction extends InputAction {
     @Override
     public Vector2fc getAxis2D(boolean delta) {
         for (int i = 0; i < this.analogData().size(); i++) {
+            if (!this.isForCurrentHand(i)) {
+                continue;
+            }
             AnalogData data = this.analogData().get(i);
             if (delta) {
                 if (Math.abs(data.deltaX) > 0.0f || Math.abs(data.deltaY) > 0.0f) {

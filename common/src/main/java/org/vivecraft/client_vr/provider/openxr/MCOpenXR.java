@@ -66,6 +66,14 @@ public class MCOpenXR extends MCVR<XRInputAction> {
     private boolean isActive;
     // between xrBeginSession and xrEndSession, frames are only allowed then
     private boolean sessionRunning;
+    // if the controller spaces are currently swapped
+    private boolean handsReversed;
+
+    // the thumbstick needs to be pushed further than this to scroll
+    private static final float SCROLL_DEADZONE = 0.25F;
+    // steps per second when the thumbstick is fully pushed
+    private static final float SCROLL_SPEED = 15.0F;
+    private final Map<KeyMapping, ScrollState> scrollStates = new HashMap<>();
     private final HashBiMap<String, Long> paths = HashBiMap.create();
     private final long[] grip = new long[2];
     private final long[] aim = new long[2];
@@ -161,28 +169,58 @@ public class MCOpenXR extends MCVR<XRInputAction> {
         return new XRInputAction(keyMapping, requirement, type, actionSetOverride);
     }
 
-    //TODO fix, action origins don't work like that on openXR
     @Override
     protected ControllerType findActiveBindingControllerType(KeyMapping keyMapping) {
         if (!this.inputInitialized) {
             return null;
-        } else {
-            var action = this.getInputAction(keyMapping);
-            for (ControllerType controllerType : ControllerType.values()) {
-                var handedaction = action.getHandle(this.activeController[controllerType.ordinal()])
-                    .get(action.activeAction);
-                if (handedaction.hand() != controllerType) {
-                    continue;
-                }
-                return handedaction.hand();
+        }
+        return this.getOriginControllerType(this.getInputAction(keyMapping).getLastOrigin());
+    }
+
+    /**
+     * OpenXR only gives the thumbstick position, so turn that into single scroll steps
+     */
+    @Override
+    protected void processScrollInput(KeyMapping keyMapping, Runnable upCallback, Runnable downCallback) {
+        XRInputAction action = this.getInputAction(keyMapping);
+        float value = action.isActive() && action.isEnabled() ? action.getAxis2D(false).y() : 0.0F;
+        ScrollState scroll = this.scrollStates.computeIfAbsent(keyMapping, k -> new ScrollState());
+        int steps = scroll.update(value, System.nanoTime());
+        for (int i = 0; i < Math.abs(steps); i++) {
+            (steps > 0 ? upCallback : downCallback).run();
+        }
+    }
+
+    static class ScrollState {
+        private float progress;
+        private long lastTime;
+
+        /**
+         * @param value thumbstick position, up is positive
+         * @param time  current time in nanoseconds
+         * @return number of steps to scroll, up is positive
+         */
+        int update(float value, long time) {
+            if (Math.abs(value) < SCROLL_DEADZONE) {
+                this.progress = 0.0F;
+                return 0;
             }
-            return null;
-//            long path = this.getInputAction(keyMapping).getLastOrigin();
-//            String name = getString(path);
-//            if (name.contains("right")) {
-//                return ControllerType.RIGHT;
-//            }
-//            return ControllerType.LEFT;
+            if (this.progress == 0.0F || Math.signum(this.progress) != Math.signum(value)) {
+                // the first step is immediate
+                this.progress = Math.signum(value);
+            } else {
+                // don't jump after a slow frame
+                float seconds = Math.min((time - this.lastTime) / 1.0E9F, 0.1F);
+                this.progress += value * SCROLL_SPEED * seconds;
+            }
+            this.lastTime = time;
+            int steps = (int) this.progress;
+            this.progress -= steps;
+            if (this.progress == 0.0F) {
+                // keep the direction
+                this.progress = Math.copySign(Float.MIN_NORMAL, value);
+            }
+            return steps;
         }
     }
 
@@ -304,7 +342,8 @@ public class MCOpenXR extends MCVR<XRInputAction> {
                 Profiler.get().pop();
 
                 // reverse
-                if (this.dh.vrSettings.reverseHands) {
+                if (this.dh.vrSettings.reverseHands != this.handsReversed) {
+                    this.handsReversed = !this.handsReversed;
                     XrSpace temp = this.gripSpace[RIGHT_CONTROLLER];
                     this.gripSpace[RIGHT_CONTROLLER] = this.gripSpace[LEFT_CONTROLLER];
                     this.gripSpace[LEFT_CONTROLLER] = temp;
@@ -357,6 +396,7 @@ public class MCOpenXR extends MCVR<XRInputAction> {
     }
 
     public void readNewData(XRInputAction action) {
+        BitSet read = new BitSet();
         for (var controller : ControllerType.values()) {
             for (int i = 0; i < action.getHandle(this.activeController[controller.ordinal()]).size(); i++) {
                 var handedAction = action.getHandle(this.activeController[controller.ordinal()]).get(i);
@@ -366,6 +406,7 @@ public class MCOpenXR extends MCVR<XRInputAction> {
                 if (handedAction.hand() != controller) {
                     continue;
                 }
+                read.set(i);
                 switch (handedAction.action()) {
                     case BOOLEAN, DOUBLE_PRESS, LONG_PRESS, HOLD, TOGGLE ->
                         this.readBoolean(action, handedAction.hand(), i);
@@ -376,6 +417,7 @@ public class MCOpenXR extends MCVR<XRInputAction> {
                 }
             }
         }
+        action.releaseUnread(read);
     }
 
     private void readBoolean(XRInputAction action, ControllerType hand, int index) {
@@ -410,14 +452,14 @@ public class MCOpenXR extends MCVR<XRInputAction> {
             action.digitalData.get(index).state = state.currentState();
             action.digitalData.get(index).isActive = state.isActive();
             action.digitalData.get(index).isChanged = state.changedSinceLastSync();
-            action.digitalData.get(index).activeOrigin = getOrigins(handedAction, action).getFirst();
+            action.digitalData.get(index).activeOrigin = handedAction.origin();
             action.digitalData.get(index).type = handedAction.action();
             action.digitalData.get(index).hand = handedAction.hand();
 
             action.analogData.get(index).deltaX =
                 state.changedSinceLastSync() ? state.currentState() ? 1.0F : -1.0F : 0.0F;
             action.analogData.get(index).x = state.currentState() ? 1.0f : 0.0f;
-            action.analogData.get(index).activeOrigin = getOrigins(handedAction, action).getFirst();
+            action.analogData.get(index).activeOrigin = handedAction.origin();
             action.analogData.get(index).isActive = state.isActive();
             action.analogData.get(index).isChanged = state.changedSinceLastSync();
         }
@@ -439,7 +481,7 @@ public class MCOpenXR extends MCVR<XRInputAction> {
 
             action.analogData.get(index).deltaX = state.currentState() - action.analogData.get(index).x;
             action.analogData.get(index).x = state.currentState();
-            action.analogData.get(index).activeOrigin = getOrigins(action).getFirst();
+            action.analogData.get(index).activeOrigin = handedAction.origin();
             action.analogData.get(index).isActive = state.isActive();
             action.analogData.get(index).isChanged = state.changedSinceLastSync();
 
@@ -465,7 +507,7 @@ public class MCOpenXR extends MCVR<XRInputAction> {
             action.digitalData.get(index).state = on;
             action.digitalData.get(index).isActive = state.isActive();
             action.digitalData.get(index).isChanged = changed;
-            action.digitalData.get(index).activeOrigin = getOrigins(action).getFirst();
+            action.digitalData.get(index).activeOrigin = handedAction.origin();
             action.digitalData.get(index).type = handedAction.action();
             action.digitalData.get(index).hand = handedAction.hand();
         }
@@ -489,7 +531,7 @@ public class MCOpenXR extends MCVR<XRInputAction> {
             action.analogData.get(index).deltaY = state.currentState().y() - action.analogData.get(index).y;
             action.analogData.get(index).x = state.currentState().x();
             action.analogData.get(index).y = state.currentState().y();
-            action.analogData.get(index).activeOrigin = getOrigins(action).getFirst();
+            action.analogData.get(index).activeOrigin = handedAction.origin();
             action.analogData.get(index).isActive = state.isActive();
             action.analogData.get(index).isChanged = state.changedSinceLastSync();
 
@@ -517,7 +559,7 @@ public class MCOpenXR extends MCVR<XRInputAction> {
             action.digitalData.get(index).state = on;
             action.digitalData.get(index).isActive = state.isActive();
             action.digitalData.get(index).isChanged = changed;
-            action.digitalData.get(index).activeOrigin = getOrigins(action).getFirst();
+            action.digitalData.get(index).activeOrigin = handedAction.origin();
             action.digitalData.get(index).type = handedAction.action();
             action.digitalData.get(index).hand = handedAction.hand();
         }
@@ -1067,42 +1109,22 @@ public class MCOpenXR extends MCVR<XRInputAction> {
         return false;
     }
 
-    public List<Long> getOrigins(XRInputAction.HandedAction handedAction, XRInputAction action) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            XrBoundSourcesForActionEnumerateInfo info = XrBoundSourcesForActionEnumerateInfo.calloc(stack);
-            info.type$Default();
-            info.next(MemoryUtil.NULL);
-            info.action(new XrAction(handedAction.handle(),
-                new XrActionSet(this.actionSetHandles.get(action.actionSet), this.instance)));
-            IntBuffer buf = stack.callocInt(1);
-            int error = XR10.xrEnumerateBoundSourcesForAction(this.session, info, buf, null);
-            logError(error, "xrEnumerateBoundSourcesForAction", action.name);
-
-            int size = buf.get();
-            if (size <= 0) {
-                return List.of(0L);
-            }
-
-            buf = stack.callocInt(size);
-            LongBuffer longbuf = stack.callocLong(size);
-            error = XR10.xrEnumerateBoundSourcesForAction(this.session, info, buf, longbuf);
-            logError(error, "xrEnumerateBoundSourcesForAction", action.name);
-            longbuf.rewind();
-            long[] array = new long[longbuf.remaining()];
-            longbuf.get(array);
-            return Arrays.stream(array).boxed().toList();
-        }
-    }
-
+    /**
+     * @return the paths of all inputs that this action is bound to on the current controllers
+     */
     @Override
     public <I extends InputAction> List<Long> getOrigins(I action) {
+        List<Long> origins = new ArrayList<>();
         if (action instanceof XRInputAction xrAction) {
-            var handedAction = xrAction.getActiveAction(this.activeController);
-            if (handedAction != null) {
-                return getOrigins(handedAction, xrAction);
+            for (ControllerType hand : ControllerType.values()) {
+                for (XRInputAction.HandedAction handed : xrAction.getHandle(this.activeController[hand.ordinal()])) {
+                    if (handed.hand() == hand) {
+                        origins.add(handed.origin());
+                    }
+                }
             }
         }
-        return List.of(0L);
+        return origins;
     }
 
     @Override
@@ -1148,10 +1170,10 @@ public class MCOpenXR extends MCVR<XRInputAction> {
 
     @Override
     public ControllerType getOriginControllerType(long inputValueHandle) {
-        if (inputValueHandle == this.aim[RIGHT_CONTROLLER]) {
-            return ControllerType.RIGHT;
+        if (inputValueHandle == XR10.XR_NULL_PATH) {
+            return null;
         }
-        return ControllerType.LEFT;
+        return getString(inputValueHandle).startsWith(BOTH_HANDS[1]) ? ControllerType.RIGHT : ControllerType.LEFT;
     }
 
     @Override
@@ -1225,9 +1247,13 @@ public class MCOpenXR extends MCVR<XRInputAction> {
                     }
                     long handle = this.mappedBindings.get(new ActionBind(inputAction.actionSet, binding.controller()));
                     ActionType type = ControllerMapping.getMapping(headset).get(binding.controller());
+                    if (type == ActionType.BOOLEAN) {
+                        // buttons can also be toggles
+                        type = binding.actionType();
+                    }
                     inputAction.addHandle(headset, handle,
                         binding.controller().contains("/left/") ? ControllerType.LEFT :
-                            ControllerType.RIGHT, type);
+                            ControllerType.RIGHT, type, getPath(binding.controller()));
                     inputAction.setType(binding.actionType());
                     if (inputAction.getHandle(headset).isEmpty() || handle == 0L) {
                         VRSettings.LOGGER.error("Handle for '{}'/'{}' is null", binding.key(), binding.controller());

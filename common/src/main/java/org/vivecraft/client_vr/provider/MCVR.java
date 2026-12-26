@@ -1577,7 +1577,7 @@ public abstract class MCVR<T extends InputAction> {
      * @param upCallback   action to do when the axis input is positive
      * @param downCallback action to do when the axis input is negative
      */
-    private void processScrollInput(KeyMapping keyMapping, Runnable upCallback, Runnable downCallback) {
+    protected void processScrollInput(KeyMapping keyMapping, Runnable upCallback, Runnable downCallback) {
         T action = this.getInputAction(keyMapping);
         /** {@link org.lwjgl.openvr.VR.k_ulInvalidInputValueHandle} and {@link org.lwjgl.system.MemoryUtil.NULL} are both 0 */
         if (action.isEnabled() && action.getLastOrigin() != 0L) {
