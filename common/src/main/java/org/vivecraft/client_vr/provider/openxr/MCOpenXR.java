@@ -1129,6 +1129,9 @@ public class MCOpenXR extends MCVR<XRInputAction> {
 
     @Override
     public String getOriginName(long origin) {
+        if (origin == XR10.XR_NULL_PATH) {
+            return "";
+        }
         try (MemoryStack stack = MemoryStack.stackPush()) {
             XrInputSourceLocalizedNameGetInfo info = XrInputSourceLocalizedNameGetInfo.calloc(stack);
             info.type$Default();
@@ -1140,16 +1143,15 @@ public class MCOpenXR extends MCVR<XRInputAction> {
             int error = XR10.xrGetInputSourceLocalizedName(this.session, info, buf, null);
             logError(error, "xrGetInputSourceLocalizedName", "get length");
 
-            int size = buf.get();
+            int size = buf.get(0);
             if (size <= 0) {
                 return "";
             }
 
-            buf = stack.callocInt(size);
             ByteBuffer byteBuffer = stack.calloc(size);
             error = XR10.xrGetInputSourceLocalizedName(this.session, info, buf, byteBuffer);
             logError(error, "xrGetInputSourceLocalizedName", "get String");
-            return MemoryUtil.memUTF8(MemoryUtil.memAddress(buf));
+            return MemoryUtil.memUTF8(MemoryUtil.memAddress(byteBuffer));
         }
     }
 
