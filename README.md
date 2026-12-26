@@ -1,0 +1,10 @@
+# Test builds of Vivecraft for QuestCraft
+
+These are unofficial builds that the test app of [krzkawa/Pojlib](https://github.com/krzkawa/Pojlib/tree/mojolauncher-migration) downloads.
+They aren't made or supported by the Vivecraft or QuestCraft teams.
+
+| File | Source | SHA-256 |
+| --- | --- | --- |
+| `26.2/vivecraft-26.2-1.3.15-fabric.jar` | branch [OpenXR-26.2](https://github.com/krzkawa/VivecraftMod/tree/OpenXR-26.2), commit f9a4edbd, unchanged | 68fa6f8a96e9be751c7b4fe1852165cb134429043af7e36ae9b3c0a4bf60674c |
+
+Built with `./gradlew :fabric:assemble` on Java 25, with Forge and NeoForge turned off in `local.properties`.
