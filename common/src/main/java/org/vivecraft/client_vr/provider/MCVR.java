@@ -1129,7 +1129,10 @@ public abstract class MCVR<T extends InputAction> {
                     this.getInputAction(this.mc.options.keyRight).setPressed(digital.x > 0);
                     this.getInputAction(this.mc.options.keyLeft).setPressed(digital.x < 0);
 
-                    if (this.dh.vrSettings.autoSprint && !this.mc.player.isMovingSlowly()) {
+                    // no need to sprint automatically, when there is a button for it
+                    if (this.dh.vrSettings.autoSprint && !this.mc.player.isMovingSlowly() &&
+                        this.getOrigins(this.getInputAction(this.mc.options.keySprint)).isEmpty())
+                    {
                         // Sprint only works for walk forwards obviously
                         if (forward >= this.dh.vrSettings.autoSprintThreshold) {
                             this.mc.player.setSprinting(true);

@@ -71,6 +71,8 @@ public record XRBinding(@Nullable VRInputActionSet actionSet, String key, String
         set.add(
             new XRBinding(null, "/actions/ingame/in/vivecraft.key.freeMoveStrafe", "/user/hand/left/input/thumbstick",
                 ActionType.VEC2));
+        set.add(new XRBinding(null, "/actions/ingame/in/key.sprint", "/user/hand/left/input/thumbstick/click",
+            ActionType.BOOLEAN));
         set.add(new XRBinding(null, "/actions/ingame/in/key.sneak", "/user/hand/right/input/thumbstick/click",
             ActionType.TOGGLE));
         set.add(new XRBinding(null, "/actions/ingame/in/vivecraft.key.rotateAxis", "/user/hand/right/input/thumbstick",
@@ -305,6 +307,8 @@ public record XRBinding(@Nullable VRInputActionSet actionSet, String key, String
         set.add(
             new XRBinding(null, "/actions/ingame/in/vivecraft.key.freeMoveStrafe", "/user/hand/left/input/thumbstick",
                 ActionType.VEC2));
+        set.add(new XRBinding(null, "/actions/ingame/in/key.sprint", "/user/hand/left/input/thumbstick/click",
+            ActionType.BOOLEAN));
         set.add(new XRBinding(null, "/actions/ingame/in/key.sneak", "/user/hand/right/input/thumbstick/click",
             ActionType.TOGGLE));
         set.add(new XRBinding(null, "/actions/ingame/in/vivecraft.key.rotateAxis", "/user/hand/right/input/thumbstick",
