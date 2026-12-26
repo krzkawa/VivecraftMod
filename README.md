@@ -10,3 +10,5 @@ They aren't made or supported by the Vivecraft or QuestCraft teams.
 Built with `./gradlew :fabric:assemble` on Java 25, with Forge and NeoForge turned off in `local.properties`.
 
 `26.2/vivecraft-26.2-1.3.15-mojo.1-fabric.jar`: branch `mojolauncher-26.2`, commit f529d0eb, sha256 650e6c16df6c58790bccfcbfe43f0141b67818515fadb2525989fc46652775f5. Fixes a crash with Sodium when a world opens.
+
+`26.2/vivecraft-26.2-1.3.15-mojo.2-fabric.jar`: branch `mojolauncher-26.2`, commit cc510662, sha256 2ed3da281d653bbeb54668ac2a326d7f47c3fb9a49cacfc451296ac6a0acdac8. Uses multiview in worlds.
