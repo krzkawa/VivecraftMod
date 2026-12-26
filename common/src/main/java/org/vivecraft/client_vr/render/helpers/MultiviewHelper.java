@@ -76,8 +76,15 @@ public class MultiviewHelper {
     private static MVTextureTarget target;
     private static GpuBuffer eyeUniformBuffer;
 
+    private static String loggedReason = "";
+
     public static boolean shouldUseMultiview() {
-        return getDisabledReason() == null;
+        String reason = getDisabledReason();
+        if (!java.util.Objects.equals(reason, loggedReason)) {
+            loggedReason = reason;
+            VRSettings.LOGGER.info("Vivecraft: Multiview {}", reason == null ? "on" : "off: " + reason);
+        }
+        return reason == null;
     }
 
     private static String getDisabledReason() {

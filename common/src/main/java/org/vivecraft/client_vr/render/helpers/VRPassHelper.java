@@ -26,6 +26,7 @@ import org.vivecraft.client_xr.render_pass.WorldRenderPass;
 import org.vivecraft.common.utils.MathUtils;
 import org.vivecraft.mod_compat_vr.optifine.OptifineHelper;
 import org.vivecraft.mod_compat_vr.shaders.ShadersHelper;
+import org.vivecraft.mod_compat_vr.sodium.SodiumHelper;
 
 import java.util.List;
 
@@ -236,8 +237,9 @@ public class VRPassHelper {
         List<RenderPass> list = DATA_HOLDER.vrRenderer.getRenderPasses(false);
         boolean multiview = list.contains(RenderPass.LEFT) && list.contains(RenderPass.RIGHT) &&
             MultiviewHelper.shouldUseMultiview();
+        // sodium writes the matrices of the eye during the extraction, and crashes when it is skipped
         boolean shareEyeExtraction = !multiview && renderLevel && list.contains(RenderPass.LEFT) &&
-            list.contains(RenderPass.RIGHT);
+            list.contains(RenderPass.RIGHT) && !SodiumHelper.isLoaded();
         DATA_HOLDER.isFirstPass = true;
         for (RenderPass renderpass : list) {
             DATA_HOLDER.currentPass = renderpass;
