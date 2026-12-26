@@ -64,6 +64,8 @@ public class MCOpenXR extends MCVR<XRInputAction> {
     // TODO Move to MCVR
     private XrActiveActionSet.Buffer activeActionSetsBuffer;
     private boolean isActive;
+    // between xrBeginSession and xrEndSession, frames are only allowed then
+    private boolean sessionRunning;
     private final HashBiMap<String, Long> paths = HashBiMap.create();
     private final long[] grip = new long[2];
     private final long[] aim = new long[2];
@@ -620,12 +622,28 @@ public class MCOpenXR extends MCVR<XRInputAction> {
                     logError(error, "xrBeginSession", "XR_SESSION_STATE_READY");
                 }
                 this.isActive = true;
+                this.sessionRunning = true;
                 break;
             }
             case XR10.XR_SESSION_STATE_STOPPING: {
                 this.isActive = false;
                 int error = XR10.xrEndSession(this.session);
                 logError(error, "xrEndSession", "XR_SESSION_STATE_STOPPING");
+                this.sessionRunning = false;
+                // this isn't the end, the session gets ready again when the headset is put back on, or the app is resumed
+                break;
+            }
+            case XR10.XR_SESSION_STATE_VISIBLE, XR10.XR_SESSION_STATE_FOCUSED: {
+                this.isActive = true;
+                break;
+            }
+            case XR10.XR_SESSION_STATE_IDLE, XR10.XR_SESSION_STATE_SYNCHRONIZED: {
+                this.isActive = false;
+                break;
+            }
+            case XR10.XR_SESSION_STATE_EXITING, XR10.XR_SESSION_STATE_LOSS_PENDING: {
+                this.isActive = false;
+                this.sessionRunning = false;
 
                 if (ClientDataHolderVR.getInstance().vrSettings.closeWithRuntime) {
                     VRSettings.LOGGER.info("Vivecraft: OpenXR stopped, closing the game with it");
@@ -636,16 +654,6 @@ public class MCOpenXR extends MCVR<XRInputAction> {
                     ClientDataHolderVR.getInstance().vrSettings.vrEnabled = VRState.VR_ENABLED;
                     ClientDataHolderVR.getInstance().vrSettings.saveOptions();
                 }
-            }
-            case XR10.XR_SESSION_STATE_VISIBLE, XR10.XR_SESSION_STATE_FOCUSED: {
-                this.isActive = true;
-                break;
-            }
-            case XR10.XR_SESSION_STATE_EXITING, XR10.XR_SESSION_STATE_IDLE, XR10.XR_SESSION_STATE_SYNCHRONIZED: {
-                this.isActive = false;
-                break;
-            }
-            case XR10.XR_SESSION_STATE_LOSS_PENDING: {
                 break;
             }
             default:
@@ -1126,6 +1134,11 @@ public class MCOpenXR extends MCVR<XRInputAction> {
     @Override
     public VRRenderer createVRRenderer() {
         return new OpenXRStereoRenderer(this);
+    }
+
+    @Override
+    public boolean isSuspended() {
+        return this.initialized && !this.sessionRunning;
     }
 
     @Override

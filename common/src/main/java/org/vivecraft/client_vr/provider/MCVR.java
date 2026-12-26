@@ -1727,6 +1727,13 @@ public abstract class MCVR<T extends InputAction> {
     public abstract boolean isActive();
 
     /**
+     * @return if the runtime doesn't accept frames at the moment, because the headset was taken off or the app is paused
+     */
+    public boolean isSuspended() {
+        return false;
+    }
+
+    /**
      * @param inputValueHandle inputHandle to check
      * @return what controller the inputHandle is on, {@code null} if the handle or device is invalid
      */

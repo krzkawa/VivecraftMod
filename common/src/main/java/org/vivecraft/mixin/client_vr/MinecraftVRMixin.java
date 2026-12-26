@@ -24,6 +24,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.resources.language.I18n;
+import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -114,6 +115,18 @@ public abstract class MinecraftVRMixin implements MinecraftExtension {
 
     @Shadow
     private boolean windowSurfaceNeedsReconfiguring;
+
+    @Shadow
+    private volatile boolean pause;
+
+    @Shadow
+    private volatile boolean running;
+
+    @Shadow
+    private IntegratedServer singleplayerServer;
+
+    @Shadow
+    public abstract void pauseGame(boolean suppressPauseMenuIfWeReallyArePausing);
 
     @Shadow
     @Final
@@ -216,6 +229,12 @@ public abstract class MinecraftVRMixin implements MinecraftExtension {
 
         // handle vr events, regardless of VR active state
         ClientDataHolderVR.getInstance().vr.handleEvents();
+        if (ClientDataHolderVR.getInstance().vr.isSuspended()) {
+            vivecraft$waitForSession();
+            if (!this.running || !VRState.VR_ENABLED) {
+                return;
+            }
+        }
 
         boolean vrActive = !ClientDataHolderVR.getInstance().vrSettings.vrHotswitchingEnabled ||
             ClientDataHolderVR.getInstance().vr.isActive();
@@ -235,6 +254,29 @@ public abstract class MinecraftVRMixin implements MinecraftExtension {
             // do the intended polling
             this.vivecraft$poll();
         }
+    }
+
+    /**
+     * pauses the game until the runtime accepts frames again
+     */
+    @Unique
+    private void vivecraft$waitForSession() {
+        VRSettings.LOGGER.info("Vivecraft: VR session suspended, waiting for it");
+        if (this.level != null) {
+            this.pauseGame(false);
+            // usually set at the end of a frame, the integrated server stops ticking with it
+            this.pause = this.singleplayerServer != null && !this.singleplayerServer.isPublished();
+        }
+        while (this.running && VRState.VR_ENABLED && ClientDataHolderVR.getInstance().vr.isSuspended()) {
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            ClientDataHolderVR.getInstance().vr.handleEvents();
+        }
+        VRSettings.LOGGER.info("Vivecraft: VR session continues");
     }
 
     @Unique
