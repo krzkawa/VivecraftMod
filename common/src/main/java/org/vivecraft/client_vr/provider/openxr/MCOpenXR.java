@@ -66,6 +66,13 @@ public class MCOpenXR extends MCVR<XRInputAction> {
     private boolean isActive;
     // between xrBeginSession and xrEndSession, frames are only allowed then
     private boolean sessionRunning;
+    // the stage's origin is the center of the boundary, which can be far away from the player
+    private XrSpace xrStageSpace;
+    // if the app space has to be moved to the player in the menu room
+    private boolean recenter = true;
+    // the runtime changes its own spaces at this time, in nanoseconds
+    private long recenterTime;
+    private boolean recentered;
     // if the controller spaces are currently swapped
     private boolean handsReversed;
 
@@ -142,6 +149,10 @@ public class MCOpenXR extends MCVR<XRInputAction> {
         }
         if (this.viewConfigurationBuffer != null) {
             this.viewConfigurationBuffer.close();
+        }
+        if (this.xrStageSpace != null) {
+            error = XR10.xrDestroySpace(this.xrStageSpace);
+            logError(error, "xrDestroySpace", "xrStageSpace");
         }
         if (this.xrAppSpace != null) {
             error = XR10.xrDestroySpace(this.xrAppSpace);
@@ -251,6 +262,45 @@ public class MCOpenXR extends MCVR<XRInputAction> {
         }
     }
 
+    /**
+     * moves the app space, so that the menu room is around the player. That's done when the menu room is entered, and
+     * when the player recenters the view with the runtime.
+     */
+    private void recenterMenuRoom(MemoryStack stack) {
+        if (this.mc.level != null) {
+            // the room follows the player in a world
+            this.recenter = true;
+            this.recenterTime = 0;
+            return;
+        }
+        // seated mode has its own offset
+        if (!this.recenter || this.time < this.recenterTime || this.dh.vrSettings.seated) return;
+
+        XrSpaceLocation location = XrSpaceLocation.calloc(stack).type$Default();
+        int error = XR10.xrLocateSpace(this.xrViewSpace, this.xrStageSpace, this.time, location);
+        logError(error, "xrLocateSpace", "xrStageSpace");
+        long tracked = XR10.XR_SPACE_LOCATION_POSITION_VALID_BIT | XR10.XR_SPACE_LOCATION_ORIENTATION_TRACKED_BIT;
+        if (error < 0 || (location.locationFlags() & tracked) != tracked) return;
+
+        Matrix4f head = new Matrix4f();
+        OpenXRUtil.openXRPoseToMarix(location.pose(), head);
+        Vector3f forward = head.transformDirection(new Vector3f(0, 0, -1));
+        float yaw = (float) Math.atan2(-forward.x, -forward.z);
+
+        XrPosef pose = XrPosef.calloc(stack);
+        pose.orientation().set(0, (float) Math.sin(yaw * 0.5F), 0, (float) Math.cos(yaw * 0.5F));
+        pose.position$().set(head.m30(), 0, head.m32());
+
+        XrSpace space = this.createReferenceSpace(stack, XR10.XR_REFERENCE_SPACE_TYPE_STAGE, pose, "recentered");
+        if (space == null) return;
+        error = XR10.xrDestroySpace(this.xrAppSpace);
+        logError(error, "xrDestroySpace", "xrAppSpace");
+        this.xrAppSpace = space;
+        this.recenter = false;
+        this.recentered = true;
+        VRSettings.LOGGER.info("Vivecraft: moved the menu room to the player");
+    }
+
     private void updatePose() {
         if (this.mc == null) {
             return;
@@ -273,6 +323,8 @@ public class MCOpenXR extends MCVR<XRInputAction> {
                 XrFrameBeginInfo.calloc(stack).type$Default());
             logError(error, "xrBeginFrame", "");
 
+
+            this.recenterMenuRoom(stack);
 
             XrViewState viewState = XrViewState.calloc(stack).type$Default();
             IntBuffer intBuf = stack.callocInt(1);
@@ -642,6 +694,8 @@ public class MCOpenXR extends MCVR<XRInputAction> {
                 case XR10.XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED -> {
                 }
                 case XR10.XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING -> {
+                    this.recenter = true;
+                    this.recenterTime = XrEventDataReferenceSpaceChangePending.create(event.address()).changeTime();
                 }
                 default -> {
                 }
@@ -707,6 +761,8 @@ public class MCOpenXR extends MCVR<XRInputAction> {
 
     @Override
     public Vector2f getPlayAreaSize() {
+        // the boundary isn't around the origin anymore
+        if (this.recentered) return null;
         // if this errored multiple times it prrobably means the runtime doesn't support it
         if (this.referenceSpaceBoundsErrorCount >= 10) return null;
         try (MemoryStack stack = MemoryStack.stackPush()) {
@@ -1011,22 +1067,24 @@ public class MCOpenXR extends MCVR<XRInputAction> {
                 XrVector3f.calloc(stack)
             );
 
-            XrReferenceSpaceCreateInfo referenceSpaceCreateInfo = XrReferenceSpaceCreateInfo.calloc(stack);
-            referenceSpaceCreateInfo.type$Default();
-            referenceSpaceCreateInfo.next(MemoryUtil.NULL);
-            referenceSpaceCreateInfo.referenceSpaceType(XR10.XR_REFERENCE_SPACE_TYPE_STAGE);
-            referenceSpaceCreateInfo.poseInReferenceSpace(identityPose);
-
-            PointerBuffer pp = stack.callocPointer(1);
-            int error = XR10.xrCreateReferenceSpace(this.session, referenceSpaceCreateInfo, pp);
-            this.xrAppSpace = new XrSpace(pp.get(0), this.session);
-            logError(error, "xrCreateReferenceSpace", "XR_REFERENCE_SPACE_TYPE_STAGE");
-
-            referenceSpaceCreateInfo.referenceSpaceType(XR10.XR_REFERENCE_SPACE_TYPE_VIEW);
-            error = XR10.xrCreateReferenceSpace(this.session, referenceSpaceCreateInfo, pp);
-            logError(error, "xrCreateReferenceSpace", "XR_REFERENCE_SPACE_TYPE_VIEW");
-            this.xrViewSpace = new XrSpace(pp.get(0), this.session);
+            this.xrStageSpace = this.createReferenceSpace(stack, XR10.XR_REFERENCE_SPACE_TYPE_STAGE, identityPose,
+                "XR_REFERENCE_SPACE_TYPE_STAGE");
+            this.xrAppSpace = this.createReferenceSpace(stack, XR10.XR_REFERENCE_SPACE_TYPE_STAGE, identityPose,
+                "XR_REFERENCE_SPACE_TYPE_STAGE");
+            this.xrViewSpace = this.createReferenceSpace(stack, XR10.XR_REFERENCE_SPACE_TYPE_VIEW, identityPose,
+                "XR_REFERENCE_SPACE_TYPE_VIEW");
         }
+    }
+
+    private XrSpace createReferenceSpace(MemoryStack stack, int type, XrPosef pose, String name) {
+        XrReferenceSpaceCreateInfo createInfo = XrReferenceSpaceCreateInfo.calloc(stack).type$Default();
+        createInfo.referenceSpaceType(type);
+        createInfo.poseInReferenceSpace(pose);
+
+        PointerBuffer pp = stack.callocPointer(1);
+        int error = XR10.xrCreateReferenceSpace(this.session, createInfo, pp);
+        logError(error, "xrCreateReferenceSpace", name);
+        return error < 0 ? null : new XrSpace(pp.get(0), this.session);
     }
 
     private void initializeViews() {
